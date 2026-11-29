@@ -469,6 +469,22 @@ footer .fl a{font-size:15px}
 .ws-pair{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:end}.ws-pair .ws-field{min-width:0}.ws-pair .ws-field input{width:100%;min-width:0;font-size:19px}
 .ws-swap{height:52px;width:40px;margin-bottom:12px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font-size:20px;cursor:pointer}.ws-swap:hover{border-color:#1E46DC}
 .ws-suggest.ideas{align-items:center;margin:-6px 0 10px}.ws-suggest.ideas span{font-size:12px;color:var(--muted)}
+/* flip name: symbols, fonts, height, spacing */
+.ws-label{font-size:13px;font-weight:600;color:var(--muted);margin:10px 0 6px}.ws-label b{color:var(--ink)}.ws-label small{font-weight:500}
+.ws-padrow{margin:0 0 6px}.ws-padrow .lbl{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+.ws-padrow .row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.ws-padrow .ch,.ws-padrow .sym{min-width:30px;height:34px;display:inline-grid;place-items:center;border-radius:8px;font:700 16px "Instrument Sans",sans-serif}
+.ws-padrow .ch{color:var(--muted);background:var(--panel)}
+.ws-padrow .sym{border:1.5px dashed #FF9A1F;background:color-mix(in srgb,#FF9A1F 10%,var(--surface));color:var(--ink);cursor:pointer;font-size:18px}.ws-padrow .sym.on{border-style:solid;background:color-mix(in srgb,#FF9A1F 28%,var(--surface))}
+.ws-symbols{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.ws-symbols button{width:40px;height:40px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font-size:20px;cursor:pointer}
+.ws-symbols button[aria-pressed="true"]{border-color:#1E46DC;background:color-mix(in srgb,#1E46DC 14%,var(--surface))}.ws-symbols button.all{width:auto;padding:0 12px;font:600 13px "Instrument Sans"}
+.ws-fonts{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.ws-fonts button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px 6px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font:600 12px "Instrument Sans"}
+.ws-fonts button[aria-pressed="true"]{border-color:#1E46DC;background:color-mix(in srgb,#1E46DC 12%,var(--surface))}
+.ws-fonts .glyph{height:22px;width:100%;fill:currentColor}.ws-fonts .glyph.ph{display:block;font:800 18px/22px "Instrument Sans";text-align:center}
+.ws-range{width:100%;accent-color:#1E46DC;margin:2px 0 8px}
+.ws-seg.small button{height:36px;font:600 14px "Instrument Sans";padding:0 12px}
+.ws-sub.inline{margin:0}
 .ws-note .ws-actions{margin-top:8px}
 .ws-studio{margin-top:14px;padding:12px 14px;border-radius:14px;border:1.5px dashed var(--line);background:var(--bg);font-size:13px}.ws-studio b{display:block;margin-bottom:4px;font-size:14px}.ws-studio p{color:var(--muted);margin-bottom:8px}
 @media (max-width:900px){
@@ -487,6 +503,7 @@ footer .fl a{font-size:15px}
   .ws-card{padding:10px 2px;font-size:11.5px}.ws-card .ic{font-size:22px}
   .ws-meter{grid-template-columns:120px 1fr;font-size:12px}
   .ws-pair .ws-field input{font-size:17px;padding:0 10px}.ws-swap{width:34px}.ws-tip{display:none}.ws-flipbtn{max-width:78%}
+  .ws-fonts{grid-template-columns:repeat(3,1fr)}
   .ws-actions .btn{flex:1 1 100%;justify-content:center}
 }
 @media (prefers-reduced-motion:reduce){.ws-bubble.on,.spool,.ws-confetti i{animation:none}}

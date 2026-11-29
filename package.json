@@ -7,9 +7,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "predev": "node scripts/copy-manifold.mjs",
+    "prebuild": "node scripts/copy-manifold.mjs"
   },
   "dependencies": {
+    "manifold-3d": "^3.5.5",
     "marked": "15.0.12",
     "next": "15.5.28",
     "react": "19.2.0",

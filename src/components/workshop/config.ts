@@ -22,7 +22,7 @@ export const FILAMENTS: Filament[] = [
 export const fil = (id: string) => FILAMENTS.find((f) => f.id === id) || FILAMENTS[0];
 
 // The 4 AMS slots. The printer holds 4 spools for one print: the stand gets one, and the letters change colour
-// as they climb (the printer swaps spool at set heights), so the three letter slots are the lower, middle and top thirds.
+// as they climb (the printer swaps spool at set heights), so the three letter slots are equal thirds of the letter height.
 export const SLOTS = [
   { id: "base", label: "Stand", hint: "The flat stand the letters sit on" },
   { id: "low", label: "Low", hint: "The lowest third of the letters" },
@@ -71,28 +71,11 @@ export const OCCASIONS: Occasion[] = [
 export const LEAD_DAYS = 4;       // print, finish and check (placeholder: set from real capacity)
 export const DELIVERY_DAYS = 1;   // PickMe Flash or Uber in Colombo area, or pick up
 
-// Price range in LKR for a flip name. PLACEHOLDER: replace with the studio's real figures.
-// base: one colour; perColour: for each extra spool used; perLetterOver: for each letter (both names together) over RULES.lettersIncluded.
-export const PRICE = { base: [1800, 2500], perColour: [150, 250], perLetterOver: [40, 70] } as const;
+// Price range in LKR for a flip name. PLACEHOLDER: the studio will send the real figures.
+// base: one colour, up to `included` positions (letters or symbols); perColour: each extra spool; perPosition: each position over `included`.
+export const PRICE = { base: [1800, 2500], perColour: [150, 250], perPosition: [150, 220], included: 6 } as const;
 
-// Printing rules the game enforces (real limits of the printer and of FDM printing).
-export const RULES = {
-  maxChars: 12,            // letters in each name
-  maxCharsLocal: 20,       // the same, counting every mark, for Sinhala and Tamil
-  minStrokeMm: 1.2,        // 3 nozzle widths: thinner strokes do not print well
-  cellMm: 0.25,            // the size of one step of the geometry (the print layer is 0.2)
-  hMm: 30,                 // height of the letters (shrinks for long names)
-  minHMm: 16,
-  maxWMm: 85,              // widest name
-  minCondense: 0.6,       // a long name may be squeezed this much before the letters shrink instead
-  plinthMm: 3, plinthMarginMm: 4, plinthRadiusMm: 5, minFootMm: 56,
-  dropMm3: 4,              // a loose speck smaller than this is removed without a word
-  bolderMm: 0.5,           // "Make bolder" grows every stroke by this much on each side
-  joinMm: 1.0,             // gaps this narrow between parts of a letter (Sinhala and Tamil marks) are closed
-  joinStepMm: 0.75,        // how much more "Make it printable" closes
-  lettersIncluded: 14,
-  maxFootMm: 150,          // the whole piece must fit the plate with room to spare
-};
+// The printing rules (sizes, the 240 mm limit, the 0.6 mm sink) live in flipEngine.ts (FLIP).
 
 export const STEPS = ["brief", "forge", "ams", "print", "reveal"] as const;
 export const STEP_LABEL: Record<(typeof STEPS)[number], string> = { brief: "The brief", forge: "Name forge", ams: "Load the AMS", print: "Print run", reveal: "Reveal" };

@@ -1,14 +1,14 @@
 "use client";
 // Ziya's Workshop: a short game in which the visitor designs a real, printable gift: a flip name.
-// A flip name is one block that shows one name from the front and a different name when you turn it.
+// A flip name shows one name from the front-left and a different name from the front-right. It is made the studio's way:
+// each letter of one name is crossed with the matching letter of the other (see flipEngine.ts and docs/flip-name-spec.md).
 // Each level sets one part of the order; the game's limits are the printer's real limits.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Host, { type Line } from "./Host";
-import { FILAMENTS, OCCASIONS, PALETTES, RECIPIENTS, RULES, SLOTS, STEPS, STEP_LABEL, fil } from "./config";
-import { codeOf, decode, draft, hoursText, linkOf, newDesign, priceOf, removeFromShelf, saveDraft, saveToShelf, shelf, timingOf, waText, withNames, type Design, type Est, type ShelfItem } from "./design";
-import { makeFlip, type FlipInfo } from "./flipText";
-import { stlBlob } from "./flip";
-import { scriptOf } from "./letters";
+import { FILAMENTS, OCCASIONS, PALETTES, RECIPIENTS, SLOTS, STEPS, STEP_LABEL, fil } from "./config";
+import { codeOf, decode, draft, hoursText, inputOf, linkOf, newDesign, priceOf, removeFromShelf, saveDraft, saveToShelf, shelf, symbolOf, timingOf, waText, withNames, type Design, type Est, type ShelfItem } from "./design";
+import { FLIP, FONTS, SYMBOLS, cleanName, estimate, layout, maxHeight, type FlipModel, type FontId, type GlyphSet, type Spacing, type SymbolId } from "./flipEngine";
+import { loadGlyphs, makeModel } from "./flipLoad";
 import { colourGap, drawFlat } from "./flat";
 import type { FlipScene } from "./flipScene";
 import type { Expr } from "../ziya/pose";
@@ -16,6 +16,8 @@ import { waHref, waIsLive } from "@/lib/site";
 
 type Step = "intro" | "brief" | "forge" | "ams" | "print" | "polish" | "reveal" | "quick";
 const stepIndex = (s: Step) => (s === "brief" ? 0 : s === "forge" ? 1 : s === "ams" ? 2 : s === "print" || s === "polish" ? 3 : s === "reveal" ? 4 : -1);
+type Glyphs = { letters: GlyphSet; symbols: GlyphSet };
+const mm = (v: number) => `${Math.round(v)} mm`;
 
 function weakDevice() {
   try {
@@ -34,29 +36,42 @@ export default function Workshop() {
   const [line, setLine] = useState<Line>({ text: "Welcome to my workshop! Let's make a flip name together.", clip: "hopHappy", key: 0 });
   const say = useCallback((text: string, clip?: string, expr?: Expr) => setLine((l) => ({ text, clip, expr, key: l.key + 1 })), []);
   const [tier, setTier] = useState<"3d" | "2d" | "loading">("loading");
-  const [info, setInfo] = useState<FlipInfo | null>(null);
+  const [glyphs, setGlyphs] = useState<Glyphs | null>(null);
+  const [allFonts, setAllFonts] = useState<Partial<Record<FontId, GlyphSet>>>({});
+  const [model, setModel] = useState<FlipModel | null>(null);
+  const [engineDown, setEngineDown] = useState(false);
   const [viewN, setViewN] = useState<0 | 1>(0);
   const [layer, setLayer] = useState({ layer: 0, layers: 0, done: false });
   const [selSlot, setSelSlot] = useState(0);
+  const [selSym, setSelSym] = useState<number | null>(null);
+  const [typedOther, setTypedOther] = useState(false);
   const [items, setItems] = useState<ShelfItem[]>([]);
   const [shelfOpen, setShelfOpen] = useState(false);
   const [resume, setResume] = useState<{ d: Design; step: string } | null>(null);
   const [toast, setToast] = useState("");
-  const [fixing, setFixing] = useState(false);
-  const [failedFix, setFailedFix] = useState(false);   // the automatic fix could not join the loose parts
-  const [studioFix, setStudioFix] = useState(false);   // the visitor chose to let the studio add the small bridges
-  const designKey = JSON.stringify([d.n1, d.n2, d.l, d.u, d.x, d.j]);
-  useEffect(() => { setFailedFix(false); setStudioFix(false); }, [designKey]);
   const coloursTouched = useRef(false), demoed = useRef(false);
   const stageRef = useRef<HTMLDivElement>(null), canvasRef = useRef<HTMLCanvasElement>(null), flatRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<FlipScene | null>(null);
   const reduce = useRef(false);
 
   const dd = useMemo(() => withNames(d), [d]);                       // what the picture shows (placeholders until names are typed)
+  const inp = useMemo(() => inputOf(dd), [dd]);
   const colours = useMemo(() => d.c.map((id) => ({ hex: fil(id).hex, silk: fil(id).silk })), [d.c]);
   const standContrast = colourGap(colours[1].hex, colours[0].hex);
   const stepContrast = useMemo(() => { let m = Infinity; for (const [a, b] of [[1, 2], [2, 3]]) if (d.c[a] !== d.c[b]) m = Math.min(m, colourGap(colours[a].hex, colours[b].hex)); return m; }, [d.c, colours]);
-  const est: Est | null = useMemo(() => info ? { size: `${(info.model.footW / 10).toFixed(1)} x ${(info.model.footD / 10).toFixed(1)} x ${(info.model.hTotal / 10).toFixed(1)} cm`, grams: info.model.stats.grams, hours: info.model.stats.hours, changeAt: info.model.changeAt, floating: info.model.stats.floating, overhang: info.model.stats.overhangMm2 } : null, [info]);
+
+  // the cheap part (spacing, stand size, length) is worked out on every key press; the solid follows a moment later
+  const L = useMemo(() => (glyphs ? layout(inp, glyphs.letters, glyphs.symbols) : null), [glyphs, inp]);
+  const maxH = useMemo(() => (glyphs ? maxHeight(inp, glyphs.letters, glyphs.symbols) : FLIP.hMax), [glyphs, inp]);
+  const tightFits = useMemo(() => !!glyphs && maxHeight({ ...inp, spacing: "tight" }, glyphs.letters, glyphs.symbols) != null, [glyphs, inp]);
+  const tooLong = !!L && L.length > FLIP.maxLen;
+  const padCount = L?.padInfo.count ?? 0;
+  const est: Est | null = useMemo(() => {
+    if (!L) return null;
+    const size = model ? model.size : { l: L.length, w: L.width, h: L.thick + L.h };
+    const e = model ? estimate(model) : null;
+    return { size: `${(size.l / 10).toFixed(1)} x ${(size.w / 10).toFixed(1)} x ${(size.h / 10).toFixed(1)} cm`, grams: e?.grams ?? 0, hours: e?.hours ?? 0, changeAt: model ? model.changeAt : [L.thick, L.thick + L.h / 3, L.thick + (2 * L.h) / 3], bridges: model?.bridges ?? 0 };
+  }, [L, model]);
 
   // ---- start: shared link, saved draft, and which view to use
   useEffect(() => {
@@ -77,17 +92,31 @@ export default function Workshop() {
     return () => { dead = true; sceneRef.current?.dispose(); sceneRef.current = null; };
   }, []);
 
-  // ---- keep the 3D (or flat) view in step with the design
+  // ---- letter outlines for the chosen font (and all five once the forge opens, for the font buttons)
   useEffect(() => {
-    let on = true; const t = setTimeout(async () => { const r = await makeFlip(dd); if (on) setInfo(r); }, 180);
+    let on = true;
+    Promise.all([loadGlyphs(d.f), loadGlyphs("symbols")]).then(([letters, symbols]) => { if (on) setGlyphs({ letters, symbols }); }).catch(() => { /* offline: try again on the next change */ });
+    return () => { on = false; };
+  }, [d.f]);
+  useEffect(() => {
+    if (step !== "forge" || Object.keys(allFonts).length === FONTS.length) return;
+    Promise.all(FONTS.map((f) => loadGlyphs(f.id).then((g) => [f.id, g] as const))).then((all) => setAllFonts(Object.fromEntries(all))).catch(() => { /* the labels still show */ });
+  }, [step, allFonts]);
+
+  // ---- the solid: rebuilt a moment after the last change
+  const key = JSON.stringify(inp);
+  useEffect(() => {
+    let on = true; const t = setTimeout(async () => {
+      try { const m = await makeModel(inp); if (on) { setModel(m); setEngineDown(false); } } catch { if (on) setEngineDown(true); }
+    }, 200);
     return () => { on = false; clearTimeout(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dd.n1, dd.n2, d.l, d.u, d.x, d.j]);
-  useEffect(() => { if (process.env.NODE_ENV !== "production") (window as unknown as { __flip?: FlipInfo | null }).__flip = info; }, [info]);
-  useEffect(() => { if (info && tier === "3d") sceneRef.current?.setModel(info.model, step === "forge"); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [info, tier]);
+  }, [key]);
+  useEffect(() => { if (process.env.NODE_ENV !== "production") (window as unknown as { __flip?: unknown }).__flip = { model, L, maxH }; }, [model, L, maxH]);
+  useEffect(() => { if (model && tier === "3d") sceneRef.current?.setModel(model, step === "forge"); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [model, tier]);
   useEffect(() => { sceneRef.current?.setColours(colours); }, [colours, tier]);
-  const redrawFlat = useCallback((p: number | null = null) => { if (tier === "2d" && flatRef.current) drawFlat(flatRef.current, dd, p); }, [tier, dd]);
-  useEffect(() => { if (step !== "print") redrawFlat(null); }, [redrawFlat, step, info]);
+  const redrawFlat = useCallback((p: number | null = null) => { if (tier === "2d" && flatRef.current) drawFlat(flatRef.current, dd, L, glyphs, p); }, [tier, dd, L, glyphs]);
+  useEffect(() => { if (step !== "print") redrawFlat(null); }, [redrawFlat, step]);
   useEffect(() => {
     const el = stageRef.current; if (!el) return;
     const ro = new ResizeObserver(() => { sceneRef.current?.resize(); if (step !== "print") redrawFlat(null); }); ro.observe(el); return () => ro.disconnect();
@@ -97,10 +126,18 @@ export default function Workshop() {
   useEffect(() => { document.querySelectorAll(".ws-ghost").forEach((g) => g.remove()); }, [step]);
   useEffect(() => { if (step !== "intro") stageRef.current?.scrollIntoView?.({ block: "nearest", behavior: reduce.current ? "auto" : "smooth" }); }, [step]);
 
+  // keep the letters small enough for the stand to fit the printer (the visitor can always go smaller)
+  useEffect(() => {
+    if (viewOnly || maxH == null || d.h <= maxH) return;
+    setD((o) => ({ ...o, h: maxH }));
+    if (step === "forge") say(`I made the letters ${maxH} mm tall so it fits the printer (up to ${FLIP.maxLen} mm long).`, "lookAround");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [maxH]);
+
   const go = (s: Step) => {
     setStep(s);
     if (s === "brief") say("Who are we surprising?", "curious");
-    if (s === "forge") say("Two names, one block! Type the first name, then the one that shows when you turn it.", "hopHappy");
+    if (s === "forge") say("Two names! One reads from the left, the other from the right. Type them in capitals.", "hopHappy");
     if (s === "ams") say("Load 4 spools. The stand gets one, and the letters change colour as they climb.", "lookAround");
     if (s === "quick") say("In a hurry? No problem. Pick quickly and I'll show you the gift.");
   };
@@ -118,34 +155,25 @@ export default function Workshop() {
   };
 
   // ---- level 2: name forge
-  const ready = !!(info && d.n1.trim() && d.n2.trim() && !info.tooLong && (info.model.stats.floating === 0 || studioFix) && (info.thinA + info.thinB === 0 || d.x));
+  const both = !!(cleanName(d.n1) && cleanName(d.n2));
+  const ready = both && !!L && !tooLong;
   const lastForge = useRef("");
   useEffect(() => {
-    if (step !== "forge" || !info) return;
-    const both = !!(d.n1.trim() && d.n2.trim());
-    const k = !both ? "empty" : info.tooLong ? "long" : info.model.stats.floating ? "float" : info.thinA + info.thinB > 0 && !d.x ? "thin" : "ok";
+    if (step !== "forge" || !L) return;
+    const k = !both ? "empty" : tooLong ? (maxH == null ? "never" : "long") : padCount ? "pad" : "ok";
     if (k === lastForge.current) return; lastForge.current = k;
-    if (k === "long") say("Those two names are too long to fit on one block. Try shorter ones.", "worried", "worried");
-    else if (k === "float") say("Careful! The red parts would float in mid-air and fall off. Tap 'Make it printable' and I'll try to fix it.", "worried", "worried");
-    else if (k === "thin") say("Some strokes are too thin to print well. Tap 'Make bolder'.", "worried", "worried");
-    else if (k === "ok") {
-      const sc = scriptOf(d.n1) === "sinhala" || scriptOf(d.n2) === "sinhala" ? "ලස්සනයි!" : scriptOf(d.n1) === "tamil" || scriptOf(d.n2) === "tamil" ? "அருமை!" : "Looks great!";
-      if (!demoed.current && tier === "3d") { demoed.current = true; say(`${sc} Watch! Turn it and the other name appears.`, "wow"); setTimeout(() => sceneRef.current?.view(1, { auto: true, ms: 1200 }), 900); setTimeout(() => sceneRef.current?.view(0, { auto: true, ms: 1200 }), 3400); }
-      else say(`${sc} Both names are strong enough to print.`, "hopHappy");
+    if (k === "never") say(`Too long for the printer, even with the smallest letters. Try tight spacing or a shorter name.`, "worried", "worried");
+    else if (k === "long") say(`That's ${mm(L.length)} long, but the printer takes up to ${FLIP.maxLen} mm. Make the letters smaller.`, "worried", "worried");
+    else if (k === "pad" || k === "ok") {
+      const extra = k === "pad" ? ` I added ${padCount} ${padCount === 1 ? "symbol" : "symbols"} so both names line up. Tap one to change it.` : "";
+      if (!demoed.current && tier === "3d") { demoed.current = true; say(`Looks great! Watch it turn.${extra}`, "wow"); setTimeout(() => sceneRef.current?.view(1, { auto: true, ms: 1400 }), 900); setTimeout(() => sceneRef.current?.view(0, { auto: true, ms: 1400 }), 3800); }
+      else say(`Looks great!${extra}`, "hopHappy");
     }
-  }, [step, info, d.n1, d.n2, d.x, say, tier]);
+  }, [step, L, both, tooLong, maxH, padCount, say, tier]);
+  const setName = (k: "n1" | "n2", v: string) => { setTypedOther(/[^A-Za-z]/.test(v)); setD((o) => ({ ...o, [k]: cleanName(v) })); };
   const swap = () => setD((o) => ({ ...o, n1: o.n2, n2: o.n1 }));
-  const useIdea = (w: string) => setD((o) => (!o.n1.trim() ? { ...o, n1: w } : { ...o, n2: w }));
-  // "Make it printable": thicken the letters, then close the gaps a little more each time, until nothing floats
-  const autofix = async () => {
-    setFixing(true);
-    const tries: Partial<Design>[] = [{ x: true }, { x: true, j: 1 }, { x: true, j: 2 }, { x: true, j: 2, u: true }];
-    for (const p of tries) {
-      const cand = { ...d, ...p }; const r = await makeFlip(withNames(cand));
-      if (r.model.stats.floating === 0 && !r.tooLong) { setD(cand); setFixing(false); say("Fixed! I thickened the letters and joined the loose bits.", "cheer"); return; }
-    }
-    setFixing(false); setFailedFix(true); say("I couldn't join those parts myself. Try a slightly different spelling, or let the studio add small bridges for you.", "worried", "worried");
-  };
+  const useIdea = (w: string) => setD((o) => (!cleanName(o.n1) ? { ...o, n1: w } : { ...o, n2: w }));
+  const setSymbol = (i: number, id: SymbolId) => setD((o) => { const y = Array.from({ length: Math.max(o.y.length, i + 1, padCount) }, (_, k) => o.y[k] ?? o.y[k % Math.max(1, o.y.length)] ?? "heart"); y[i] = id; return { ...o, y: y as SymbolId[] }; });
 
   // ---- level 3: load the AMS
   const lastMood = useRef("");
@@ -184,7 +212,7 @@ export default function Workshop() {
   // ---- level 4: print run
   useEffect(() => {
     if (step !== "print") return;
-    say(`Printing! A real print takes ${est ? hoursText(est.hours) : "a few hours"}. I sped this one up for you.`, "lookAround");
+    say(`Printing! A real print takes ${est && est.hours ? hoursText(est.hours) : "a few hours"}. I sped this one up for you.`, "lookAround");
     let raf = 0; const t0 = performance.now(); const dur = reduce.current ? 10 : 7200;
     const tick = (now: number) => {
       const p = Math.min(1, (now - t0) / dur); const ease = p < 0.08 ? p * 0.6 : p;
@@ -201,17 +229,16 @@ export default function Workshop() {
   // ---- level 5: reveal, share, save, order
   const snapshot = useCallback((w: number, h: number, v: 0 | 1) => {
     if (tier === "3d" && sceneRef.current) return sceneRef.current.snapshot(w, h, v);
-    const c = document.createElement("canvas"); c.width = w; c.height = h; drawFlat(c, dd, null, { w, h }); return c.toDataURL("image/png");
-  }, [tier, dd]);
+    const c = document.createElement("canvas"); c.width = w; c.height = h; drawFlat(c, dd, L, glyphs, null, { w, h }, v); return c.toDataURL("image/png");
+  }, [tier, dd, L, glyphs]);
   const thumb = async () => {
-    const img = await loadImg(snapshot(480, 360, 0)); const c = document.createElement("canvas"); c.width = 240; c.height = 180; const x = c.getContext("2d")!;
-    x.fillStyle = "#EEF2FB"; x.fillRect(0, 0, 240, 180); x.drawImage(img, 0, 0, 240, 180); return c.toDataURL("image/jpeg", 0.72);
+    const img = await loadImg(snapshot(480, 240, 0)); const c = document.createElement("canvas"); c.width = 240; c.height = 180; const x = c.getContext("2d")!;
+    x.fillStyle = "#EEF2FB"; x.fillRect(0, 0, 240, 180); x.drawImage(img, 0, 30, 240, 120); return c.toDataURL("image/jpeg", 0.72);
   };
   const save = async (quiet = false) => { const code = saveToShelf(dd, await thumb()); setItems(shelf()); if (!quiet) flash(`Saved to your Shelf (${code})`); };
   const flash = (t: string) => { setToast(t); setTimeout(() => setToast(""), 2600); };
   const share = async () => {
-    const imgs = tier === "3d" ? [snapshot(1000, 430, 0), snapshot(1000, 430, 1)] : [snapshot(1000, 760, 0)];
-    const blob = await shareCard(dd, imgs); if (!blob) return;
+    const blob = await shareCard(dd, [snapshot(1000, 430, 0), snapshot(1000, 430, 1)]); if (!blob) return;
     const file = new File([blob], `ziya-workshop-${codeOf(dd)}.png`, { type: "image/png" });
     const text = `I made a flip name in Ziya's Workshop at Z2H Design Studio! ${linkOf(dd)}`;
     const nav = navigator as Navigator & { canShare?: (x: unknown) => boolean };
@@ -220,9 +247,10 @@ export default function Workshop() {
     flash("Picture saved. Share it on WhatsApp or Instagram!");
   };
   const downloadStl = async () => {
-    const r = info || await makeFlip(dd); const a = document.createElement("a"); a.href = URL.createObjectURL(stlBlob(r.model)); a.download = `${codeOf(dd)}-flip-name.stl`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    const m = model || await makeModel(inputOf(dd));
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([m.stl], { type: "model/stl" })); a.download = `${codeOf(dd)}-flip-name.stl`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   };
-  const orderHref = waHref(waText(dd, est));
+  const orderHref = waHref(waText(dd, est, padCount));
   const waProps = waIsLive() ? { target: "_blank", rel: "noopener" } : {};
 
   useEffect(() => { if (step === "reveal" && !viewOnly) say("Ta-da! You made this. Turn it to see both names.", "cheer"); }, [step, viewOnly, say]);
@@ -235,8 +263,10 @@ export default function Workshop() {
   const canNext = step === "brief" ? !!(d.r && d.o) : step === "forge" ? ready : true;
   const flipLabel = viewN === 0 ? dd.n2 : dd.n1;
   const recip = RECIPIENTS.find((r) => r.id === d.r);
-  const scripts = [scriptOf(d.n1), scriptOf(d.n2)];
-  const nameLabel = { latin: "English", sinhala: "සිංහල", tamil: "தமிழ்", mixed: "Mixed scripts" } as const;
+  const font = FONTS.find((f) => f.id === d.f)!;
+  // the padded name as the visitor sees it: letters, with the symbol slots they can tap
+  const padRow = L && padCount ? (L.padInfo.padded === 1 ? L.a : L.b) : null;
+  let symIdx = -1;
 
   return (
     <div className={`ws ws-${step}`}>
@@ -248,13 +278,13 @@ export default function Workshop() {
 
       <div className="ws-main">
         <div className="ws-stage" ref={stageRef}>
-          <canvas ref={canvasRef} className="ws-canvas" style={{ display: tier === "2d" ? "none" : "block" }} aria-label={`3D preview of a flip name: ${dd.n1} from the front and ${dd.n2} when turned`} />
-          {tier === "2d" && <canvas ref={flatRef} className="ws-canvas" aria-label={`Preview of a flip name: ${dd.n1} from the front and ${dd.n2} when turned`} />}
-          {tier === "loading" && <div className="ws-loading">Warming up the printer…</div>}
+          <canvas ref={canvasRef} className="ws-canvas" style={{ display: tier === "2d" ? "none" : "block" }} aria-label={`3D preview of a flip name: ${dd.n1} from the left and ${dd.n2} from the right`} />
+          {tier === "2d" && <canvas ref={flatRef} className="ws-canvas" aria-label={`Preview of a flip name: ${dd.n1} from the left and ${dd.n2} from the right`} />}
+          {(tier === "loading" || (tier === "3d" && !model && !engineDown)) && <div className="ws-loading">Warming up the printer…</div>}
           {step === "print" && <div className="ws-hud"><b>Layer {layer.layer} of {layer.layers}</b><span>{layer.done ? "Finished" : "Printing…"}</span></div>}
           {step === "polish" && <Polish onDone={() => { go("reveal"); }} say={say} />}
           {step === "reveal" && !reduce.current && <Confetti key={line.key} />}
-          {tier === "3d" && ["intro", "brief", "forge", "ams", "reveal"].includes(step) && <button className="ws-flipbtn" onClick={() => sceneRef.current?.view(viewN === 0 ? 1 : 0)} aria-label={`Turn the block to read ${flipLabel}`}><b>↻ Flip</b><span>to {flipLabel}</span></button>}
+          {tier === "3d" && ["intro", "brief", "forge", "ams", "reveal"].includes(step) && <button className="ws-flipbtn" onClick={() => sceneRef.current?.view(viewN === 0 ? 1 : 0)} aria-label={`Turn it to read ${flipLabel}`}><b>↻ Flip</b><span>to {flipLabel}</span></button>}
           {tier === "3d" && ["brief", "forge", "ams", "reveal"].includes(step) && <div className="ws-tip">Drag to turn it</div>}
           <Host line={line} />
         </div>
@@ -264,7 +294,7 @@ export default function Workshop() {
             <div className="ws-intro">
               <span className="eyebrow">New · a game that makes a real gift</span>
               <h2>Make a flip name</h2>
-              <p className="muted">One block, two names. Read one name from the front, turn it, and the other appears. Type the names, pick the colours, watch it print, then send it to the studio. About 3 minutes.</p>
+              <p className="muted">Two names in one piece. Look from the left and you read one name; look from the right and you read the other. Type the names, pick the colours, watch it print, then send it to the studio. About 3 minutes.</p>
               <div className="ws-actions">
                 <button className="btn btn-primary" onClick={() => go("brief")}>Start the game</button>
                 {resume && <button className="btn btn-ghost" onClick={() => { setD(resume.d); coloursTouched.current = true; go((["brief", "forge", "ams"].includes(resume.step) ? resume.step : "forge") as Step); }}>Continue your design</button>}
@@ -290,39 +320,70 @@ export default function Workshop() {
           {step === "forge" && (
             <div>
               <h3 className="ws-h">Name forge</h3>
-              <p className="ws-sub">Name 1 shows from the front. Turn the block and name 2 appears.</p>
+              <p className="ws-sub">Name 1 reads from the left, name 2 from the right. Capital letters, one word each.</p>
               <div className="ws-pair">
-                <label className="ws-field"><span>Name 1 · front</span>
-                  <input value={d.n1} maxLength={24} placeholder="e.g. Nimal" onChange={(e) => setD((o) => ({ ...o, n1: e.target.value }))} autoFocus lang="si" />
+                <label className="ws-field"><span>Name 1 · from the left</span>
+                  <input value={d.n1} maxLength={FLIP.maxLetters} placeholder="e.g. NIMAL" autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => setName("n1", e.target.value)} autoFocus />
                 </label>
                 <button className="ws-swap" onClick={swap} aria-label="Swap the two names" title="Swap">⇄</button>
-                <label className="ws-field"><span>Name 2 · turned</span>
-                  <input value={d.n2} maxLength={24} placeholder="e.g. Kumari" onChange={(e) => setD((o) => ({ ...o, n2: e.target.value }))} lang="si" />
+                <label className="ws-field"><span>Name 2 · from the right</span>
+                  <input value={d.n2} maxLength={FLIP.maxLetters} placeholder="e.g. KUMARI" autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => setName("n2", e.target.value)} />
                 </label>
               </div>
+              {typedOther && <p className="ws-note">English capital letters only for now, one word each (no spaces).</p>}
               {recip && recip.ideas.length > 0 && <div className="ws-suggest ideas"><span>Ideas:</span>{recip.ideas.map((w) => <button key={w} onClick={() => useIdea(w)}>{w}</button>)}</div>}
-              <div className="ws-row">
-                <div className="ws-seg" role="group" aria-label="Lettering">
-                  <button aria-pressed={d.l === "friendly"} onClick={() => setD((o) => ({ ...o, l: "friendly" }))} style={{ fontFamily: '"Baloo 2"' }}>Friendly</button>
-                  <button aria-pressed={d.l === "bold"} onClick={() => setD((o) => ({ ...o, l: "bold" }))} style={{ fontFamily: '"Big Shoulders Display"', fontWeight: 800 }}>BOLD</button>
-                </div>
-                <button className={`ws-toggle ${d.u ? "on" : ""}`} aria-pressed={d.u} onClick={() => setD((o) => ({ ...o, u: !o.u }))}>CAPITALS</button>
-                <button className={`ws-toggle ${d.x ? "on" : ""}`} aria-pressed={d.x} onClick={() => setD((o) => ({ ...o, x: !o.x }))}>Make bolder</button>
-              </div>
-              {(d.n1 || d.n2) && <p className="ws-chips">
-                {[...new Set(scripts)].map((s) => <span key={s} className="chip">{nameLabel[s]}</span>)}
-                {est && <span className="chip">About {est.size}</span>}
-                {info && info.condense.some((c) => c < 0.99) && <span className="chip">Long name: letters squeezed a little</span>}
-              </p>}
-              {info && info.model.stats.floating > 0 && (
-                <div className="ws-note warn">
-                  {info.model.stats.floating} {info.model.stats.floating === 1 ? "part" : "parts"} would float in mid-air (shown in red).
-                  <div className="ws-actions small"><button className="btn btn-primary" disabled={fixing} onClick={autofix}>{fixing ? "Fixing…" : "Make it printable"}</button>{failedFix && !studioFix && <button className="btn" onClick={() => { setStudioFix(true); say("Okay! The studio will add small bridges to hold those parts and check with you on WhatsApp.", "cheer"); }}>Let the studio fix it</button>}</div>
-                  {studioFix && <div className="ws-sub">The studio will add small bridges and confirm with you on WhatsApp before printing.</div>}
+
+              {padRow && (
+                <div className="ws-padrow">
+                  <span className="lbl">The shorter name gets symbols so both line up. Tap one to change it:</span>
+                  <div className="row">
+                    {padRow.map((s, i) => {
+                      if (!s.sym) return <span key={i} className="ch">{s.v}</span>;
+                      symIdx++; const k = symIdx;
+                      return <button key={i} className={`sym ${selSym === k ? "on" : ""}`} aria-label={`Symbol ${k + 1}: ${symbolOf(s.v as SymbolId).label}. Change it`} onClick={() => setSelSym(selSym === k ? null : k)}>{symbolOf(s.v as SymbolId).ch}</button>;
+                    })}
+                  </div>
+                  {selSym != null && selSym < padCount && (
+                    <div className="ws-symbols" role="group" aria-label="Pick a symbol">
+                      {SYMBOLS.map((s) => <button key={s.id} aria-pressed={(d.y[selSym] ?? d.y[selSym % Math.max(1, d.y.length)]) === s.id} onClick={() => { setSymbol(selSym, s.id); }} title={s.label}>{s.ch}</button>)}
+                      <button className="all" onClick={() => { const id = d.y[selSym] ?? "heart"; setD((o) => ({ ...o, y: Array(padCount).fill(id) })); setSelSym(null); }}>Use for all</button>
+                    </div>
+                  )}
                 </div>
               )}
-              {info && info.model.stats.floating === 0 && info.thinA + info.thinB > 0 && <p className="ws-note warn">{info.thinA + info.thinB} thin {info.thinA + info.thinB === 1 ? "stroke" : "strokes"} found. {d.x ? "We will check it before printing." : "Tap 'Make bolder' to fix it."}</p>}
-              {info?.tooLong && <p className="ws-note warn">Too long to fit on one block. Use shorter names (up to {RULES.maxChars} letters each).</p>}
+
+              <div className="ws-label">Font</div>
+              <div className="ws-fonts" role="group" aria-label="Font">
+                {FONTS.map((f) => <button key={f.id} aria-pressed={d.f === f.id} onClick={() => setD((o) => ({ ...o, f: f.id }))} title={f.note}><GlyphText g={allFonts[f.id]} text="ABC" /><span>{f.label}</span></button>)}
+              </div>
+
+              <div className="ws-label">Letter height <b>{d.h} mm</b>{maxH != null && maxH < FLIP.hMax && <small> · up to {maxH} mm for these names</small>}</div>
+              <input className="ws-range" type="range" min={FLIP.hMin} max={FLIP.hMax} step={0.5} value={d.h} aria-label="Letter height in millimetres"
+                onChange={(e) => { const v = Number(e.target.value); setD((o) => ({ ...o, h: maxH != null ? Math.min(v, maxH) : v })); }} />
+
+              <div className="ws-row">
+                <div className="ws-seg small" role="group" aria-label="Spacing">
+                  {(["tight", "normal", "wide"] as Spacing[]).map((s) => <button key={s} aria-pressed={d.s === s} onClick={() => setD((o) => ({ ...o, s }))}>{s[0].toUpperCase() + s.slice(1)}</button>)}
+                </div>
+                <span className="ws-sub inline">spacing</span>
+              </div>
+
+              {both && L && <p className="ws-chips">
+                <span className="chip">{font.label} font</span>
+                {est && <span className="chip">About {est.size}</span>}
+                <span className="chip">{L.a.length} {L.a.length === 1 ? "letter" : "letters"} wide</span>
+              </p>}
+              {both && tooLong && (
+                <div className="ws-note warn">
+                  Too long for the printer: {mm(L!.length)} (up to {FLIP.maxLen} mm).{" "}
+                  {maxH != null ? `Letters up to ${maxH} mm fit.` : tightFits && d.s !== "tight" ? "Tight spacing makes it fit." : "Try a shorter name."}
+                  <div className="ws-actions small">
+                    {maxH != null && <button className="btn btn-primary" onClick={() => setD((o) => ({ ...o, h: maxH }))}>Use {maxH} mm letters</button>}
+                    {maxH == null && tightFits && d.s !== "tight" && <button className="btn btn-primary" onClick={() => setD((o) => ({ ...o, s: "tight" }))}>Use tight spacing</button>}
+                  </div>
+                </div>
+              )}
+              {engineDown && <p className="ws-note">The 3D preview could not load. You can still finish your design; the studio makes the print file.</p>}
             </div>
           )}
 
@@ -363,8 +424,9 @@ export default function Workshop() {
               {viewOnly && <p className="ws-note">Someone shared this design with you.</p>}
               <h3 className="ws-h">{viewOnly ? `“${dd.n1}” ⇄ “${dd.n2}”` : "You made this!"}</h3>
               <div className="ws-sum">
-                <div><span>Front</span><b>{dd.n1}</b></div>
-                <div><span>Turned</span><b>{dd.n2}</b></div>
+                <div><span>From the left</span><b>{dd.n1}</b></div>
+                <div><span>From the right</span><b>{dd.n2}</b></div>
+                <div><span>Font</span><b>{font.label}</b></div>
                 <div><span>Colours</span><b className="sw">{d.c.map((c, i) => <i key={i} title={`${SLOTS[i].label}: ${fil(c).name}`} style={{ background: fil(c).hex }} />)}</b></div>
                 {est && <div><span>Size</span><b>{est.size}</b></div>}
                 <div><span>Price</span><b>{priceOf(d)}</b></div>
@@ -388,7 +450,8 @@ export default function Workshop() {
               {viewOnly && est && (
                 <div className="ws-studio">
                   <b>For the studio</b>
-                  <p>Colour changes at {est.changeAt.map((v) => v.toFixed(1)).join(", ")} mm above the plate (stand, then {SLOTS.slice(1).map((s, i) => `${s.label} ${fil(d.c[i + 1]).name}`).join(", ")}). About {Math.round(est.grams)} g and {hoursText(est.hours)} (a guess, not a slice). {est.floating ? `${est.floating} part(s) would float: check before printing.` : "Every part is joined to the stand."}</p>
+                  <p>{font.note}, letters {d.h} mm tall, {d.s} spacing{padCount ? `, symbols ${d.y.slice(0, padCount).map((y) => symbolOf(y).ch).join(" ")}` : ""}. Size {est.size}.</p>
+                  <p>Colour changes at {est.changeAt.map((v) => v.toFixed(1)).join(", ")} mm above the plate (stand, then {SLOTS.slice(1).map((s, i) => `${s.label} ${fil(d.c[i + 1]).name}`).join(", ")}).{est.grams ? ` About ${Math.round(est.grams)} g and ${hoursText(est.hours)} (a guess, not a slice).` : ""} {est.bridges ? `${est.bridges} small support post(s) were added to hold loose bits: check before printing.` : model ? "One solid piece." : ""}</p>
                   <button className="btn btn-ghost" onClick={downloadStl}>Download the print file (STL)</button>
                 </div>
               )}
@@ -396,7 +459,7 @@ export default function Workshop() {
             </div>
           )}
 
-          {step === "quick" && <QuickForm d={d} setD={setD} onDone={() => { setStep("reveal"); }} />}
+          {step === "quick" && <QuickForm d={d} setD={setD} tooLong={tooLong} onDone={() => { setStep("reveal"); }} />}
 
           {idx >= 0 && idx < 3 && (
             <div className="ws-nav">
@@ -438,6 +501,20 @@ export default function Workshop() {
       {toast && <div className="ws-toast" role="status">{toast}</div>}
     </div>
   );
+}
+
+// a word drawn from the font's own outlines (used on the font buttons, so no web fonts are needed)
+function GlyphText({ g, text }: { g?: GlyphSet; text: string }) {
+  if (!g) return <span className="glyph ph">{text}</span>;
+  let x = 0; const parts: string[] = [];
+  for (const ch of text) {
+    const c = g[ch]; if (!c) continue;
+    let x0 = Infinity, x1 = -Infinity; for (const p of c) for (const [px] of p) { x0 = Math.min(x0, px); x1 = Math.max(x1, px); }
+    const off = x - x0;
+    parts.push(c.map((p) => "M" + p.map(([px, py]) => `${(px + off).toFixed(3)} ${(-py).toFixed(3)}`).join("L") + "Z").join(""));
+    x += x1 - x0 + 0.12;
+  }
+  return <svg className="glyph" viewBox={`-0.05 -1.08 ${x + 0.02} 1.16`} aria-hidden="true"><path d={parts.join("")} /></svg>;
 }
 
 // ---- small pieces
@@ -497,7 +574,7 @@ function Polish({ onDone, say }: { onDone: () => void; say: (t: string, c?: stri
   );
 }
 
-function QuickForm({ d, setD, onDone }: { d: Design; setD: React.Dispatch<React.SetStateAction<Design>>; onDone: () => void }) {
+function QuickForm({ d, setD, tooLong, onDone }: { d: Design; setD: React.Dispatch<React.SetStateAction<Design>>; tooLong: boolean; onDone: () => void }) {
   const pick = (id: string) => { const r = RECIPIENTS.find((x) => x.id === id); setD((o) => ({ ...o, r: id, n1: o.n1 || r?.pair?.[0] || "", n2: o.n2 || r?.pair?.[1] || "" })); };
   return (
     <div className="ws-quick">
@@ -505,12 +582,13 @@ function QuickForm({ d, setD, onDone }: { d: Design; setD: React.Dispatch<React.
       <label className="ws-field"><span>For</span><select value={d.r} onChange={(e) => pick(e.target.value)}><option value="">Choose…</option>{RECIPIENTS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select></label>
       <label className="ws-field"><span>Occasion</span><select value={d.o} onChange={(e) => setD((o) => ({ ...o, o: e.target.value }))}><option value="">Choose…</option>{OCCASIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></label>
       <div className="ws-pair">
-        <label className="ws-field"><span>Name 1 · front</span><input value={d.n1} maxLength={24} placeholder="e.g. Nimal" onChange={(e) => setD((o) => ({ ...o, n1: e.target.value }))} /></label>
+        <label className="ws-field"><span>Name 1 · from the left</span><input value={d.n1} maxLength={FLIP.maxLetters} placeholder="e.g. NIMAL" autoCapitalize="characters" onChange={(e) => setD((o) => ({ ...o, n1: cleanName(e.target.value) }))} /></label>
         <span />
-        <label className="ws-field"><span>Name 2 · turned</span><input value={d.n2} maxLength={24} placeholder="e.g. Kumari" onChange={(e) => setD((o) => ({ ...o, n2: e.target.value }))} /></label>
+        <label className="ws-field"><span>Name 2 · from the right</span><input value={d.n2} maxLength={FLIP.maxLetters} placeholder="e.g. KUMARI" autoCapitalize="characters" onChange={(e) => setD((o) => ({ ...o, n2: cleanName(e.target.value) }))} /></label>
       </div>
+      {tooLong && <p className="ws-note warn">Those names are too long for the printer, even with small letters. Try tight spacing in the full game, or a shorter name.</p>}
       <div className="ws-palettes"><span>Colours:</span>{PALETTES.map((p) => <button key={p.id} className="ws-pal" aria-pressed={p.c.join() === d.c.join()} onClick={() => setD((o) => ({ ...o, c: p.c.slice() as Design["c"] }))}>{p.c.map((c, i) => <i key={i} style={{ background: fil(c).hex }} />)}{p.name}</button>)}</div>
-      <div className="ws-nav"><span /><button className="btn btn-primary" disabled={!d.n1.trim() || !d.n2.trim()} onClick={onDone}>Show my gift</button></div>
+      <div className="ws-nav"><span /><button className="btn btn-primary" disabled={!cleanName(d.n1) || !cleanName(d.n2) || tooLong} onClick={onDone}>Show my gift</button></div>
     </div>
   );
 }
@@ -524,7 +602,7 @@ async function shareCard(d: Design, imgs: string[]): Promise<Blob | null> {
   try { await document.fonts.load('800 80px "Big Shoulders Display"'); } catch { /* */ }
   x.fillStyle = "#FF9A1F"; x.font = '700 34px "Instrument Sans", sans-serif'; x.textAlign = "center"; x.fillText("ZIYA'S WORKSHOP", W / 2, 110);
   x.fillStyle = "#fff"; x.font = '800 96px "Big Shoulders Display", sans-serif'; x.fillText("I MADE THIS!", W / 2, 205);
-  const labels = ["FRONT", "TURN IT"];
+  const labels = ["FROM THE LEFT", "FROM THE RIGHT"];
   if (imgs.length === 2) {
     for (let i = 0; i < 2; i++) {
       const y = 260 + i * 450; x.fillStyle = "rgba(255,255,255,.1)"; roundRect(x, 70, y, W - 140, 420, 36); x.fill();

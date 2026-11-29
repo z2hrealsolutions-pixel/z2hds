@@ -1,8 +1,9 @@
-// The 3D view of the flip name: the block on its stand, coloured from the 4 AMS slots, that you can turn to read the other name.
+// The 3D view of the flip name: the letters on their stand, coloured from the 4 AMS slots. Turn it to read the other name.
+// The engine works in mm with Z up; here Y is up, and the front of the stand faces the camera at azimuth 0.
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import type { FlipModel, Mesh } from "./flip";
+import type { Band, FlipModel } from "./flipEngine";
 
 export interface SlotColour { hex: string; silk?: boolean }
 export interface FlipScene {
@@ -18,14 +19,17 @@ export interface FlipScene {
 }
 
 const D = Math.PI / 180;
-// the camera angles at which name 1 and name 2 face the visitor (a little off square, so the block looks solid)
-const AZ = [0.14, Math.PI / 2 - 0.14];   // a little off square so the block still looks solid, but the other name stays hidden
+// name 1 reads from front-left, name 2 from front-right: 45 degrees either side of the front
+const AZ = [-Math.PI / 4, Math.PI / 4];
 const wrap = (a: number) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
-function geo(m: Mesh) {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(m.pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(m.nor, 3)); g.setIndex(new THREE.BufferAttribute(m.idx, 1));
-  return g;
+function geo(b: Band, cx: number, cy: number) {
+  // engine (x, y, z) with Z up  ->  three.js (x - cx, z, -(y - cy)) with Y up: a plain rotation, so the faces keep their winding
+  const p = new Float32Array(b.pos.length);
+  for (let i = 0; i < b.pos.length; i += 3) { p[i] = b.pos[i] - cx; p[i + 1] = b.pos[i + 2]; p[i + 2] = -(b.pos[i + 1] - cy); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(b.idx, 1));
+  const flat = g.toNonIndexed(); g.dispose(); flat.computeVertexNormals();      // crisp edges, like a printed part
+  return flat;
 }
 
 export function createFlipScene(canvas: HTMLCanvasElement, onView?: (v: 0 | 1) => void): FlipScene {
@@ -36,14 +40,13 @@ export function createFlipScene(canvas: HTMLCanvasElement, onView?: (v: 0 | 1) =
   const pmrem = new THREE.PMREMGenerator(renderer); const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; scene.environment = env;
   scene.add(new THREE.HemisphereLight(0xffffff, 0xc6d2f0, 0.85));
   const key = new THREE.DirectionalLight(0xffffff, 1.15); key.position.set(-120, 220, 260); scene.add(key);
-  const cam = new THREE.PerspectiveCamera(26, 1, 5, 4000);
+  const cam = new THREE.PerspectiveCamera(22, 1, 5, 4000);
   const controls = new OrbitControls(cam, canvas);
   controls.enablePan = false; controls.enableZoom = false; controls.enableDamping = true; controls.dampingFactor = 0.08; controls.rotateSpeed = 0.8;
   controls.minPolarAngle = 40 * D; controls.maxPolarAngle = 88 * D;     // free to turn all the way round
 
   const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e5);
   const mats = [0, 1, 2, 3].map(() => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0, clippingPlanes: [clip], side: THREE.DoubleSide }));
-  const flagMat = new THREE.MeshStandardMaterial({ color: 0xd3262f, emissive: 0x7a0f16, roughness: 0.5, clippingPlanes: [clip], side: THREE.DoubleSide });
   const gift = new THREE.Group(); scene.add(gift);
 
   // soft shadow
@@ -69,15 +72,15 @@ export function createFlipScene(canvas: HTMLCanvasElement, onView?: (v: 0 | 1) =
   nozzle.visible = false; scene.add(nozzle);
 
   // ---- the block (rebuilt when a name changes)
-  let letters = new THREE.Group(); let dims = { footW: 70, footD: 70, hTotal: 30, t: 3 }; let growT = -1;
+  let letters = new THREE.Group(); let dims = { footW: 120, footD: 30, hTotal: 26, t: 6 }; let growT = -1;
   function setModel(m: FlipModel, grow: boolean) {
     for (const o of [...gift.children]) { gift.remove(o); o.traverse((c) => { const g = (c as THREE.Mesh).geometry; if (g) g.dispose(); }); }
-    gift.add(new THREE.Mesh(geo(m.plinth), mats[0]));
+    const cx = m.size.l / 2, cy = m.size.w / 2;
+    if (m.bands[0].idx.length) gift.add(new THREE.Mesh(geo(m.bands[0], cx, cy), mats[0]));
     letters = new THREE.Group();
-    m.bands.forEach((b, i) => { if (b.idx.length) letters.add(new THREE.Mesh(geo(b), mats[i + 1])); });
-    if (m.flagged.idx.length) letters.add(new THREE.Mesh(geo(m.flagged), flagMat));
+    m.bands.slice(1).forEach((b, i) => { if (b.idx.length) letters.add(new THREE.Mesh(geo(b, cx, cy), mats[i + 1])); });
     gift.add(letters);
-    dims = { footW: m.footW, footD: m.footD, hTotal: m.hTotal, t: m.t };
+    dims = { footW: m.size.l, footD: m.size.w, hTotal: m.size.h, t: m.layout.thick };
     if (grow) growT = performance.now(); else { growT = -1; letters.scale.y = 1; letters.position.y = 0; }
     if (first) { az = AZ[0]; first = false; }
     frame(az);
@@ -91,14 +94,16 @@ export function createFlipScene(canvas: HTMLCanvasElement, onView?: (v: 0 | 1) =
   let tween: { from: number; to: number; t0: number; dur: number } | null = null; let shown: 0 | 1 = 0; let revealT0 = 0;
   controls.addEventListener("start", () => { touched = true; tween = null; });
   function frame(azSet?: number, zoom = 1) {
-    const { footW: w, footD: d, hTotal: h } = dims; const r = Math.max(Math.max(w, d) * 0.62, h * 1.15, 46);
-    const fit = r / Math.tan((cam.fov / 2) * D) / Math.min(1, cam.aspect * 0.9);
-    const el = (mode === "print" ? 26 : 9) * D; const dist = fit * (mode === "print" ? 1.12 : 1) * zoom;
+    const { footW: w, footD: d, hTotal: h } = dims;
+    // seen from 45 degrees the piece looks (length + width) x 0.71 wide
+    const half = ((w + d) * Math.SQRT1_2) / 2 * 1.1, tan = Math.tan((cam.fov / 2) * D);
+    const fit = Math.max(half / (tan * cam.aspect), (h * 0.9) / tan) + d * 0.5;
+    const el = (mode === "print" ? 28 : 10) * D; const dist = fit * (mode === "print" ? 1.1 : 1) * zoom;
     controls.target.set(0, h * 0.42, 0);
     az = azSet ?? controls.getAzimuthalAngle();
     cam.position.set(Math.sin(az) * dist * Math.cos(el), h * 0.42 + Math.sin(el) * dist, Math.cos(az) * dist * Math.cos(el));
     cam.near = dist / 20; cam.far = dist * 6; cam.updateProjectionMatrix(); controls.update();
-    shadow.scale.set(w * 1.35, d * 1.35, 1); plate.scale.set(w + 40, 1, d + 40);
+    shadow.scale.set(w * 1.15, d * 1.9, 1); plate.scale.set(w + 30, 1, d + 40);
   }
   function resize() {
     const r = canvas.getBoundingClientRect(); if (!r.width || !r.height) return;
@@ -154,7 +159,7 @@ export function createFlipScene(canvas: HTMLCanvasElement, onView?: (v: 0 | 1) =
     snapshot(w, h, v) {
       // from the chosen name's side, a little closer, whatever angle the visitor left it at
       const old = renderer.getSize(new THREE.Vector2()); const oa = cam.aspect; const keep = az; const km = mode; mode = "reveal";
-      renderer.setSize(w, h, false); cam.aspect = w / h; frame(v ? Math.PI / 2 - 0.05 : 0.05, 0.66); renderer.render(scene, cam);
+      renderer.setSize(w, h, false); cam.aspect = w / h; frame(AZ[v], 0.9); renderer.render(scene, cam);
       const url = canvas.toDataURL("image/png");
       mode = km; renderer.setSize(old.x, old.y, false); cam.aspect = oa; frame(keep); renderer.render(scene, cam);
       return url;
@@ -162,7 +167,7 @@ export function createFlipScene(canvas: HTMLCanvasElement, onView?: (v: 0 | 1) =
     dispose() {
       cancelAnimationFrame(raf); io.disconnect(); document.removeEventListener("visibilitychange", onVis); controls.dispose();
       scene.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
-      mats.forEach((m) => m.dispose()); flagMat.dispose(); env.dispose(); pmrem.dispose(); plateTex.dispose(); renderer.dispose(); renderer.forceContextLoss();
+      mats.forEach((m) => m.dispose()); env.dispose(); pmrem.dispose(); plateTex.dispose(); renderer.dispose(); renderer.forceContextLoss();
     },
   };
 }

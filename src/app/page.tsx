@@ -68,7 +68,7 @@ export default function Home() {
           </Link>
         </div>
         <Link href="/workshop" className="ws-band">
-          <div><span className="eyebrow">New · Ziya&apos;s Workshop</span><h3>Make a flip name in a 3-minute game.</h3><p>Two names in one block: read one from the front, turn it, and the other appears. Load the colours, forge the names in English, සිංහල or தமிழ், and watch Ziya print it.</p></div>
+          <div><span className="eyebrow">New · Ziya&apos;s Workshop</span><h3>Make a flip name in a 3-minute game.</h3><p>Two names in one piece: read one from the left, the other from the right. Pick the font, size and colours, and watch Ziya print it.</p></div>
           <span className="btn btn-primary">Play and make a gift →</span>
         </Link>
       </div></section>
