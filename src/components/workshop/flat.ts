@@ -15,8 +15,9 @@ export function drawFlat(cv: HTMLCanvasElement, d: Design, L: Layout | null, g: 
   const cols = d.c.map((id) => fil(id).hex);
   const views: (0 | 1)[] = only == null ? [0, 1] : [only];
   const stacked = only != null || H / W > 0.45;
-  const pw = stacked ? W : W / views.length, ph = stacked ? H / views.length : H;
-  views.forEach((v, k) => panel(x, stacked ? 0 : k * pw, stacked ? k * ph : 0, pw, ph, v, L, g, cols, progress, pr, only == null));
+  const top = size ? 0 : Math.round(H * 0.16);           // room for Ziya's speech bubble on screen
+  const pw = stacked ? W : W / views.length, ph = stacked ? (H - top) / views.length : H - top;
+  views.forEach((v, k) => panel(x, stacked ? 0 : k * pw, top + (stacked ? k * ph : 0), pw, ph, v, L, g, cols, progress, pr, only == null));
 }
 
 function panel(x: CanvasRenderingContext2D, ox: number, oy: number, pw: number, ph: number, v: 0 | 1, L: Layout, g: { letters: GlyphSet; symbols: GlyphSet }, c: string[], progress: number | null, pr: number, label: boolean) {

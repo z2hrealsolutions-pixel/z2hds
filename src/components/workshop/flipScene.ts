@@ -40,7 +40,7 @@ export function createFlipScene(canvas: HTMLCanvasElement, onView?: (v: 0 | 1) =
   const pmrem = new THREE.PMREMGenerator(renderer); const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; scene.environment = env;
   scene.add(new THREE.HemisphereLight(0xffffff, 0xc6d2f0, 0.85));
   const key = new THREE.DirectionalLight(0xffffff, 1.15); key.position.set(-120, 220, 260); scene.add(key);
-  const cam = new THREE.PerspectiveCamera(22, 1, 5, 4000);
+  const cam = new THREE.PerspectiveCamera(16, 1, 5, 6000);
   const controls = new OrbitControls(cam, canvas);
   controls.enablePan = false; controls.enableZoom = false; controls.enableDamping = true; controls.dampingFactor = 0.08; controls.rotateSpeed = 0.8;
   controls.minPolarAngle = 40 * D; controls.maxPolarAngle = 88 * D;     // free to turn all the way round
@@ -157,11 +157,18 @@ export function createFlipScene(canvas: HTMLCanvasElement, onView?: (v: 0 | 1) =
   return {
     setColours, setModel, setPrint, setMode, view, resize, current: () => shown,
     snapshot(w, h, v) {
-      // from the chosen name's side, a little closer, whatever angle the visitor left it at
-      const old = renderer.getSize(new THREE.Vector2()); const oa = cam.aspect; const keep = az; const km = mode; mode = "reveal";
-      renderer.setSize(w, h, false); cam.aspect = w / h; frame(AZ[v], 0.9); renderer.render(scene, cam);
+      // a straight product shot from the chosen name's side (no perspective, so long names stay centred and even)
+      const old = renderer.getSize(new THREE.Vector2());
+      const { footW: L, footD: Wd, hTotal: H } = dims; const el = 5 * D; const aspect = w / h;
+      const across = (L + Wd) * Math.SQRT1_2;
+      const halfH = Math.max((across / 2) * 1.06 / aspect, ((H + across * Math.sin(el)) / 2) * 1.15);
+      const oc = new THREE.OrthographicCamera(-halfH * aspect, halfH * aspect, halfH, -halfH, 1, 20000);
+      const target = new THREE.Vector3(0, H * 0.5 - across * Math.sin(el) * 0.12, 0); const a = AZ[v];
+      oc.position.set(target.x + Math.sin(a) * Math.cos(el) * 3000, target.y + Math.sin(el) * 3000, target.z + Math.cos(a) * Math.cos(el) * 3000); oc.lookAt(target);
+      const shadowWas = shadow.visible; shadow.visible = true; clip.constant = 1e5;
+      renderer.setSize(w, h, false); renderer.render(scene, oc);
       const url = canvas.toDataURL("image/png");
-      mode = km; renderer.setSize(old.x, old.y, false); cam.aspect = oa; frame(keep); renderer.render(scene, cam);
+      shadow.visible = shadowWas; setPrint(printP); renderer.setSize(old.x, old.y, false); renderer.render(scene, cam);
       return url;
     },
     dispose() {
