@@ -1,0 +1,168 @@
+// The 3D view of the flip name: the block on its stand, coloured from the 4 AMS slots, that you can turn to read the other name.
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import type { FlipModel, Mesh } from "./flip";
+
+export interface SlotColour { hex: string; silk?: boolean }
+export interface FlipScene {
+  setColours(c: SlotColour[]): void;
+  setModel(m: FlipModel, grow: boolean): void;
+  setPrint(p: number | null): { layer: number; layers: number };
+  setMode(m: "build" | "print" | "reveal"): void;
+  view(v: 0 | 1, opts?: { auto?: boolean; ms?: number }): void;
+  current(): 0 | 1;
+  resize(): void;
+  snapshot(w: number, h: number, v: 0 | 1): string;
+  dispose(): void;
+}
+
+const D = Math.PI / 180;
+// the camera angles at which name 1 and name 2 face the visitor (a little off square, so the block looks solid)
+const AZ = [0.3, Math.PI / 2 - 0.3];
+const wrap = (a: number) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+
+function geo(m: Mesh) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(m.pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(m.nor, 3)); g.setIndex(new THREE.BufferAttribute(m.idx, 1));
+  return g;
+}
+
+export function createFlipScene(canvas: HTMLCanvasElement, onView?: (v: 0 | 1) => void): FlipScene {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75)); renderer.setClearColor(0x000000, 0);
+  renderer.localClippingEnabled = true; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  const scene = new THREE.Scene();
+  const pmrem = new THREE.PMREMGenerator(renderer); const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; scene.environment = env;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xc6d2f0, 0.85));
+  const key = new THREE.DirectionalLight(0xffffff, 1.15); key.position.set(-120, 220, 260); scene.add(key);
+  const cam = new THREE.PerspectiveCamera(26, 1, 5, 4000);
+  const controls = new OrbitControls(cam, canvas);
+  controls.enablePan = false; controls.enableZoom = false; controls.enableDamping = true; controls.dampingFactor = 0.08; controls.rotateSpeed = 0.8;
+  controls.minPolarAngle = 40 * D; controls.maxPolarAngle = 88 * D;     // free to turn all the way round
+
+  const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e5);
+  const mats = [0, 1, 2, 3].map(() => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0, clippingPlanes: [clip], side: THREE.DoubleSide }));
+  const flagMat = new THREE.MeshStandardMaterial({ color: 0xd3262f, emissive: 0x7a0f16, roughness: 0.5, clippingPlanes: [clip], side: THREE.DoubleSide });
+  const gift = new THREE.Group(); scene.add(gift);
+
+  // soft shadow
+  const sc = document.createElement("canvas"); sc.width = sc.height = 64;
+  { const x = sc.getContext("2d")!; const g = x.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, "rgba(14,27,64,.32)"); g.addColorStop(1, "rgba(14,27,64,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = -0.3; scene.add(shadow);
+
+  // build plate (shown during the print run)
+  const pc = document.createElement("canvas"); pc.width = pc.height = 256;
+  { const x = pc.getContext("2d")!; x.fillStyle = "#23272f"; x.fillRect(0, 0, 256, 256); x.strokeStyle = "rgba(255,255,255,.07)"; x.lineWidth = 1;
+    for (let i = 0; i <= 256; i += 16) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 256); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(256, i); x.stroke(); }
+    x.fillStyle = "rgba(255,154,31,.55)"; x.font = "700 14px sans-serif"; x.fillText("Z2H", 10, 246); }
+  const plateTex = new THREE.CanvasTexture(pc); plateTex.colorSpace = THREE.SRGBColorSpace;
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.8 }));
+  plate.position.y = -1.05; plate.visible = false; scene.add(plate);
+
+  // nozzle (print run)
+  const nozzle = new THREE.Group();
+  { const block = new THREE.Mesh(new THREE.BoxGeometry(16, 12, 14), new THREE.MeshStandardMaterial({ color: 0x0e1b40, roughness: 0.5 })); block.position.y = 13; nozzle.add(block);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(3.2, 6, 16), new THREE.MeshStandardMaterial({ color: 0xc89b3c, metalness: 0.8, roughness: 0.3 })); tip.rotation.x = Math.PI; tip.position.y = 4; nozzle.add(tip);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(1.2, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff9a1f })); glow.position.y = 0.6; nozzle.add(glow); }
+  nozzle.visible = false; scene.add(nozzle);
+
+  // ---- the block (rebuilt when a name changes)
+  let letters = new THREE.Group(); let dims = { footW: 70, footD: 70, hTotal: 30, t: 3 }; let growT = -1;
+  function setModel(m: FlipModel, grow: boolean) {
+    for (const o of [...gift.children]) { gift.remove(o); o.traverse((c) => { const g = (c as THREE.Mesh).geometry; if (g) g.dispose(); }); }
+    gift.add(new THREE.Mesh(geo(m.plinth), mats[0]));
+    letters = new THREE.Group();
+    m.bands.forEach((b, i) => { if (b.idx.length) letters.add(new THREE.Mesh(geo(b), mats[i + 1])); });
+    if (m.flagged.idx.length) letters.add(new THREE.Mesh(geo(m.flagged), flagMat));
+    gift.add(letters);
+    dims = { footW: m.footW, footD: m.footD, hTotal: m.hTotal, t: m.t };
+    if (grow) growT = performance.now(); else { growT = -1; letters.scale.y = 1; letters.position.y = 0; }
+    if (first) { az = AZ[0]; first = false; }
+    frame(az);
+  }
+  function setColours(c: SlotColour[]) {
+    c.forEach((s, i) => { const m = mats[i]; m.color.set(s.hex); m.roughness = s.silk ? 0.26 : 0.55; m.metalness = s.silk ? 0.55 : 0; m.envMapIntensity = s.silk ? 1.4 : 0.8; m.needsUpdate = true; });
+  }
+
+  // ---- camera: it goes round the block; the block does not move
+  let mode: "build" | "print" | "reveal" = "build"; let first = true; let touched = false; let az = AZ[0];
+  let tween: { from: number; to: number; t0: number; dur: number } | null = null; let shown: 0 | 1 = 0; let revealT0 = 0;
+  controls.addEventListener("start", () => { touched = true; tween = null; });
+  function frame(azSet?: number, zoom = 1) {
+    const { footW: w, footD: d, hTotal: h } = dims; const r = Math.max(Math.max(w, d) * 0.62, h * 1.15, 46);
+    const fit = r / Math.tan((cam.fov / 2) * D) / Math.min(1, cam.aspect * 0.9);
+    const el = (mode === "print" ? 26 : 9) * D; const dist = fit * (mode === "print" ? 1.12 : 1) * zoom;
+    controls.target.set(0, h * 0.42, 0);
+    az = azSet ?? controls.getAzimuthalAngle();
+    cam.position.set(Math.sin(az) * dist * Math.cos(el), h * 0.42 + Math.sin(el) * dist, Math.cos(az) * dist * Math.cos(el));
+    cam.near = dist / 20; cam.far = dist * 6; cam.updateProjectionMatrix(); controls.update();
+    shadow.scale.set(w * 1.35, d * 1.35, 1); plate.scale.set(w + 40, 1, d + 40);
+  }
+  function resize() {
+    const r = canvas.getBoundingClientRect(); if (!r.width || !r.height) return;
+    renderer.setSize(r.width, r.height, false); cam.aspect = r.width / r.height; frame();
+  }
+  const nearest = (): 0 | 1 => { const a = controls.getAzimuthalAngle(); return Math.abs(wrap(a - AZ[1])) < Math.abs(wrap(a - AZ[0])) ? 1 : 0; };
+  function view(v: 0 | 1, opts?: { auto?: boolean; ms?: number }) {
+    const cur = controls.getAzimuthalAngle(); tween = { from: cur, to: cur + wrap(AZ[v] - cur), t0: performance.now(), dur: opts?.ms ?? 900 };
+    if (!opts?.auto) touched = true;
+  }
+
+  let printP: number | null = null;
+  function setPrint(p: number | null) {
+    printP = p; const layers = Math.max(1, Math.round(dims.hTotal / 0.2));
+    clip.constant = p == null ? 1e5 : Math.max(0.01, p * dims.hTotal);
+    nozzle.visible = p != null && p < 1;
+    return { layer: p == null ? layers : Math.min(layers, Math.max(1, Math.round(p * layers))), layers };
+  }
+  function setMode(m: "build" | "print" | "reveal") {
+    mode = m; plate.visible = m === "print"; shadow.visible = m !== "print"; touched = false; tween = null; revealT0 = performance.now();
+    if (m !== "print") setPrint(null);
+    frame(m === "print" ? AZ[0] : undefined);
+  }
+
+  // ---- render loop: runs while visible
+  let raf = 0, visible = true; const t0 = performance.now();
+  const io = new IntersectionObserver((es) => { visible = es[0]?.isIntersecting ?? true; if (visible && !raf) raf = requestAnimationFrame(loop); });
+  io.observe(canvas);
+  function loop(now: number) {
+    raf = 0; if (!visible || document.hidden) return;
+    const t = (now - t0) / 1000;
+    if (growT >= 0) { const u = Math.min(1, (now - growT) / 420); const b = 1 - Math.pow(1 - u, 3); const s = 0.04 + 0.96 * b; letters.scale.y = s; letters.position.y = dims.t * (1 - s); if (u >= 1) { growT = -1; letters.scale.y = 1; letters.position.y = 0; } }
+    if (printP != null && printP < 1) { const y = printP * dims.hTotal; nozzle.position.set(Math.sin(t * 7) * dims.footW * 0.36, y + 0.2, Math.cos(t * 5.3) * dims.footD * 0.36); }
+    if (tween) {
+      const u = Math.min(1, (now - tween.t0) / tween.dur); const e = u * u * (3 - 2 * u); frame(tween.from + (tween.to - tween.from) * e); if (u >= 1) tween = null;
+    } else if (mode === "reveal" && !touched) {
+      // on its own the block turns to show one name, then the other, until the visitor takes hold of it
+      const T = ((now - revealT0) / 1000) % 9; let u = 0;
+      if (T < 3) u = 0; else if (T < 4.2) { const s = (T - 3) / 1.2; u = s * s * (3 - 2 * s); } else if (T < 7.2) u = 1; else if (T < 8.4) { const s = (T - 7.2) / 1.2; u = 1 - s * s * (3 - 2 * s); }
+      frame(AZ[0] + (AZ[1] - AZ[0]) * u);
+    }
+    controls.update();
+    const n = nearest(); if (n !== shown) { shown = n; onView?.(n); }
+    renderer.render(scene, cam); raf = requestAnimationFrame(loop);
+  }
+  raf = requestAnimationFrame(loop);
+  const onVis = () => { if (!document.hidden && !raf) raf = requestAnimationFrame(loop); };
+  document.addEventListener("visibilitychange", onVis);
+  resize();
+
+  return {
+    setColours, setModel, setPrint, setMode, view, resize, current: () => shown,
+    snapshot(w, h, v) {
+      // from the chosen name's side, a little closer, whatever angle the visitor left it at
+      const old = renderer.getSize(new THREE.Vector2()); const oa = cam.aspect; const keep = az; const km = mode; mode = "reveal";
+      renderer.setSize(w, h, false); cam.aspect = w / h; frame(AZ[v], 0.86); renderer.render(scene, cam);
+      const url = canvas.toDataURL("image/png");
+      mode = km; renderer.setSize(old.x, old.y, false); cam.aspect = oa; frame(keep); renderer.render(scene, cam);
+      return url;
+    },
+    dispose() {
+      cancelAnimationFrame(raf); io.disconnect(); document.removeEventListener("visibilitychange", onVis); controls.dispose();
+      scene.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
+      mats.forEach((m) => m.dispose()); flagMat.dispose(); env.dispose(); pmrem.dispose(); plateTex.dispose(); renderer.dispose(); renderer.forceContextLoss();
+    },
+  };
+}

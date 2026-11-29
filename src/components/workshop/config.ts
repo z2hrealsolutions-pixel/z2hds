@@ -21,35 +21,38 @@ export const FILAMENTS: Filament[] = [
 ];
 export const fil = (id: string) => FILAMENTS.find((f) => f.id === id) || FILAMENTS[0];
 
-// The 4 AMS slots and what each one colours on the gift. Ziya's own parts are split over the same 4 slots,
-// because the printer can only hold 4 spools for one print.
+// The 4 AMS slots. The printer holds 4 spools for one print: the stand gets one, and the letters change colour
+// as they climb (the printer swaps spool at set heights), so the three letter slots are the lower, middle and top thirds.
 export const SLOTS = [
-  { id: "base", label: "Stand", hint: "The stand, the sign, Ziya's eyes and chest" },
-  { id: "letters", label: "Letters", hint: "The name, Ziya's ears and cheeks" },
-  { id: "ziya", label: "Ziya", hint: "Ziya's head, hands and feet" },
-  { id: "details", label: "Details", hint: "Ziya's body, arms, legs and face screen" },
+  { id: "base", label: "Stand", hint: "The flat stand the letters sit on" },
+  { id: "low", label: "Low", hint: "The lowest third of the letters" },
+  { id: "mid", label: "Middle", hint: "The middle third of the letters" },
+  { id: "top", label: "Top", hint: "The top third of the letters" },
 ] as const;
 
+// c = [stand, low, middle, top]
 export interface Palette { id: string; name: string; c: [string, string, string, string] }
 export const PALETTES: Palette[] = [
-  { id: "classic", name: "Z2H Classic", c: ["white", "orange", "blue", "navy"] },
-  { id: "midnight", name: "Midnight", c: ["navy", "gold", "sky", "black"] },
-  { id: "sweet", name: "Sweet", c: ["pink", "navy", "purple", "white"] },
-  { id: "festive", name: "Festive", c: ["green", "gold", "red", "white"] },
-  { id: "sunny", name: "Sunny", c: ["yellow", "red", "orange", "navy"] },
-  { id: "mono", name: "Mono", c: ["black", "silver", "grey", "white"] },
+  { id: "classic", name: "Z2H Classic", c: ["navy", "blue", "white", "orange"] },
+  { id: "midnight", name: "Midnight", c: ["navy", "sky", "white", "gold"] },
+  { id: "sweet", name: "Sweet", c: ["white", "pink", "purple", "navy"] },
+  { id: "festive", name: "Festive", c: ["white", "green", "red", "gold"] },
+  { id: "sunny", name: "Sunny", c: ["navy", "orange", "yellow", "white"] },
+  { id: "mono", name: "Mono", c: ["black", "grey", "silver", "white"] },
+  { id: "solid", name: "One colour", c: ["white", "blue", "blue", "blue"] },
 ];
 
-export interface Recipient { id: string; label: string; icon: string; line: string; palette: string; messages: string[] }
+// pair: the two names the game fills in for you. ideas: words that make a good second name.
+export interface Recipient { id: string; label: string; icon: string; line: string; palette: string; messages: string[]; pair?: [string, string]; ideas: string[] }
 export const RECIPIENTS: Recipient[] = [
-  { id: "amma", label: "Amma", icon: "👩", line: "Aww, for Amma! Let's make it special.", palette: "sweet", messages: ["For the best Amma in the world", "Love you, Amma"] },
-  { id: "thaththa", label: "Thaththa", icon: "👨", line: "For Thaththa! A desk hero gift.", palette: "classic", messages: ["Best Thaththa ever", "Thank you for everything, Thaththa"] },
-  { id: "partner", label: "Partner", icon: "💞", line: "Ooh, someone special!", palette: "sweet", messages: ["To my favourite person", "You and me, always"] },
-  { id: "friend", label: "Best friend", icon: "🤝", line: "Best friends deserve the best!", palette: "sunny", messages: ["Friends forever", "Thanks for always being there"] },
-  { id: "child", label: "Little one", icon: "🧒", line: "A gift for a little one. Let's go bright!", palette: "sunny", messages: ["For our little star", "Dream big!"] },
-  { id: "teacher", label: "Teacher", icon: "🍎", line: "Teachers are the best. Great choice!", palette: "classic", messages: ["Thank you for teaching me", "To the best teacher"] },
-  { id: "colleague", label: "Colleague", icon: "💼", line: "A desk plate for the office. Smart!", palette: "midnight", messages: ["Welcome to the team", "Thank you for your hard work"] },
-  { id: "me", label: "Myself", icon: "🙋", line: "A treat for yourself. Love it!", palette: "classic", messages: ["Made by me", "Desk of a maker"] },
+  { id: "parents", label: "Amma & Thaththa", icon: "👪", line: "Amma one way, Thaththa the other. Lovely!", palette: "sweet", messages: ["The best parents in the world", "Thank you for everything"], pair: ["AMMA", "THATHTHA"], ideas: ["AMMA", "THATHTHA"] },
+  { id: "partner", label: "My partner", icon: "💞", line: "Ooh, someone special! Two names, one heart.", palette: "sweet", messages: ["To my favourite person", "You and me, always"], ideas: ["LOVE", "FOREVER", "MINE"] },
+  { id: "friend", label: "Best friend", icon: "🤝", line: "Best friends deserve the best!", palette: "sunny", messages: ["Friends forever", "Thanks for always being there"], ideas: ["FRIENDS", "BESTIE", "ALWAYS"] },
+  { id: "sibling", label: "Sibling", icon: "🧑‍🤝‍🧑", line: "Siblings! One block, two names.", palette: "classic", messages: ["My partner in crime", "Family forever"], ideas: ["FAMILY", "SIS", "BRO"] },
+  { id: "child", label: "Little one", icon: "🧒", line: "A gift for a little one. Let's go bright!", palette: "sunny", messages: ["For our little star", "Dream big!"], ideas: ["STAR", "HERO", "LOVE"] },
+  { id: "teacher", label: "Teacher", icon: "🍎", line: "Teachers are the best. Great choice!", palette: "classic", messages: ["Thank you for teaching me", "To the best teacher"], ideas: ["THANKS", "HERO", "BEST"] },
+  { id: "colleague", label: "Colleague", icon: "💼", line: "A desk piece for the office. Smart!", palette: "midnight", messages: ["Welcome to the team", "Thank you for your hard work"], ideas: ["TEAM", "WELCOME", "STAR"] },
+  { id: "me", label: "Myself", icon: "🙋", line: "A treat for yourself. Love it!", palette: "classic", messages: ["Made by me", "Desk of a maker"], ideas: ["MAKER", "BOSS", "LEGEND"] },
 ];
 
 export interface Occasion { id: string; label: string; icon: string; date?: string; line: string; palette?: string }
@@ -61,25 +64,35 @@ export const OCCASIONS: Occasion[] = [
   { id: "wedding", label: "Wedding or anniversary", icon: "💍", line: "Congratulations to the happy couple!" },
   { id: "graduation", label: "Graduation", icon: "🎓", line: "A graduate! So proud of them." },
   { id: "thanks", label: "Thank you", icon: "🙏", line: "A thank you gift. So thoughtful." },
-  { id: "newjob", label: "New desk or new job", icon: "🖥️", line: "A new desk needs a name plate!" },
+  { id: "newjob", label: "New desk or new job", icon: "🖥️", line: "A new desk needs a flip name!" },
   { id: "just", label: "Just because", icon: "✨", line: "No reason needed. The best kind of gift!" },
 ];
 
 export const LEAD_DAYS = 4;       // print, finish and check (placeholder: set from real capacity)
 export const DELIVERY_DAYS = 1;   // PickMe Flash or Uber in Colombo area, or pick up
 
-// Price range in LKR for the name plate with mini Ziya. PLACEHOLDER: replace with the studio's real figures.
-export const PRICE = { base: [2400, 3200], perColour: [250, 350], perLetterOver8: [60, 90] } as const;
+// Price range in LKR for a flip name. PLACEHOLDER: replace with the studio's real figures.
+// base: one colour; perColour: for each extra spool used; perLetterOver: for each letter (both names together) over RULES.lettersIncluded.
+export const PRICE = { base: [1800, 2500], perColour: [150, 250], perLetterOver: [40, 70] } as const;
 
 // Printing rules the game enforces (real limits of the printer and of FDM printing).
 export const RULES = {
-  maxChars: 16,
+  maxChars: 12,            // letters in each name
+  maxCharsLocal: 20,       // the same, counting every mark, for Sinhala and Tamil
   minStrokeMm: 1.2,        // 3 nozzle widths: thinner strokes do not print well
-  emMm: 20,                // letter size (em) in mm; caps are about 14 mm
-  minEmMm: 13,
-  maxSignMm: 190,          // the sign must fit the 256 mm plate with the stand and Ziya
-  ziyaMm: 46,              // the mini Ziya's height
+  cellMm: 0.25,            // the size of one step of the geometry (the print layer is 0.2)
+  hMm: 30,                 // height of the letters (shrinks for long names)
+  minHMm: 16,
+  maxWMm: 85,              // widest name
+  minCondense: 0.6,       // a long name may be squeezed this much before the letters shrink instead
+  plinthMm: 3, plinthMarginMm: 4, plinthRadiusMm: 5, minFootMm: 56,
+  dropMm3: 4,              // a loose speck smaller than this is removed without a word
+  bolderMm: 0.5,           // "Make bolder" grows every stroke by this much on each side
+  joinMm: 1.0,             // gaps this narrow between parts of a letter (Sinhala and Tamil marks) are closed
+  joinStepMm: 0.75,        // how much more "Make it printable" closes
+  lettersIncluded: 14,
+  maxFootMm: 150,          // the whole piece must fit the plate with room to spare
 };
 
-export const STEPS = ["brief", "ams", "forge", "print", "reveal"] as const;
-export const STEP_LABEL: Record<(typeof STEPS)[number], string> = { brief: "The brief", ams: "Load the AMS", forge: "Name forge", print: "Print run", reveal: "Reveal" };
+export const STEPS = ["brief", "forge", "ams", "print", "reveal"] as const;
+export const STEP_LABEL: Record<(typeof STEPS)[number], string> = { brief: "The brief", forge: "Name forge", ams: "Load the AMS", print: "Print run", reveal: "Reveal" };
