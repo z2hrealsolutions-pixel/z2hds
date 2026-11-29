@@ -596,29 +596,36 @@ function QuickForm({ d, setD, tooLong, onDone }: { d: Design; setD: React.Dispat
 // ---- the "I made this" picture for WhatsApp status or Instagram: both views of the block
 function loadImg(src: string) { return new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
 async function shareCard(d: Design, imgs: string[]): Promise<Blob | null> {
+  // everything on this picture is centred: the titles, each view (trimmed to the piece itself), its label and the studio name
   const W = 1080, H = 1350; const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d")!;
   const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#0E1B40"); g.addColorStop(1, "#1E46DC"); x.fillStyle = g; x.fillRect(0, 0, W, H);
-  x.fillStyle = "rgba(255,255,255,.06)"; for (let i = 0; i < 7; i++) hex(x, 140 + i * 150, 1180 - (i % 2) * 60, 70);
+  x.fillStyle = "rgba(255,255,255,.06)"; for (let i = 0; i < 7; i++) hex(x, 90 + i * 150, 1200 - (i % 2) * 60, 70);
   try { await document.fonts.load('800 80px "Big Shoulders Display"'); } catch { /* */ }
-  x.fillStyle = "#FF9A1F"; x.font = '700 34px "Instrument Sans", sans-serif'; x.textAlign = "center"; x.fillText("ZIYA'S WORKSHOP", W / 2, 110);
+  x.textAlign = "center";
+  x.fillStyle = "#FF9A1F"; x.font = '700 34px "Instrument Sans", sans-serif'; x.fillText("ZIYA'S WORKSHOP", W / 2, 110);
   x.fillStyle = "#fff"; x.font = '800 96px "Big Shoulders Display", sans-serif'; x.fillText("I MADE THIS!", W / 2, 205);
   const labels = ["FROM THE LEFT", "FROM THE RIGHT"];
-  if (imgs.length === 2) {
-    for (let i = 0; i < 2; i++) {
-      const y = 260 + i * 450; x.fillStyle = "rgba(255,255,255,.1)"; roundRect(x, 70, y, W - 140, 420, 36); x.fill();
-      try { const img = await loadImg(imgs[i]); x.drawImage(img, 90, y + 8, W - 180, (W - 180) * 0.43); } catch { /* */ }
-      x.fillStyle = "#FF9A1F"; x.font = '700 26px "Instrument Sans", sans-serif'; x.textAlign = "left"; x.fillText(labels[i], 100, y + 44); x.textAlign = "center";
-    }
-  } else {
-    x.fillStyle = "rgba(255,255,255,.1)"; roundRect(x, 70, 260, W - 140, 860, 40); x.fill();
-    try { const img = await loadImg(imgs[0]); x.drawImage(img, 90, 280, W - 180, (W - 180) * 0.76); } catch { /* */ }
+  for (let i = 0; i < imgs.length; i++) {
+    const y = 255 + i * 455, ph = 430; x.fillStyle = "rgba(255,255,255,.1)"; roundRect(x, 70, y, W - 140, ph, 36); x.fill();
+    x.fillStyle = "#FF9A1F"; x.font = '700 26px "Instrument Sans", sans-serif'; x.fillText(labels[i], W / 2, y + 48);
+    try { const img = await loadImg(imgs[i]); fitCentred(x, img, 100, y + 70, W - 200, ph - 95); } catch { /* */ }
   }
-  const r = RECIPIENTS.find((y) => y.id === d.r), o = OCCASIONS.find((y) => y.id === d.o);
-  x.fillStyle = "#fff"; x.font = '600 38px "Instrument Sans", sans-serif'; x.fillText([r ? `For ${r.label}` : "", o ? o.label : ""].filter(Boolean).join(" · ") || "A flip name made by me", W / 2, 1195);
-  try { const m = await loadImg("/z2h-mark.png"); x.drawImage(m, W / 2 - 250, 1225, 44, 54); } catch { /* */ }
-  x.textAlign = "left"; x.font = '800 44px "Big Shoulders Display", sans-serif'; x.fillText("Z2H DESIGN STUDIO", W / 2 - 190, 1268);
-  x.textAlign = "center"; x.fillStyle = "rgba(255,255,255,.75)"; x.font = '500 30px "Instrument Sans", sans-serif'; x.fillText("Make yours: z2hdesignstudio.com/workshop", W / 2, 1325);
+  // the studio name: mark and words centred together as one line
+  x.font = '800 44px "Big Shoulders Display", sans-serif'; const word = "Z2H DESIGN STUDIO"; const tw = x.measureText(word).width;
+  const total = 44 + 16 + tw, left = (W - total) / 2;
+  try { const m = await loadImg("/z2h-mark.png"); x.drawImage(m, left, 1196, 44, 54); } catch { /* */ }
+  x.fillStyle = "#fff"; x.textAlign = "left"; x.fillText(word, left + 60, 1239);
+  x.textAlign = "center"; x.fillStyle = "rgba(255,255,255,.75)"; x.font = '500 30px "Instrument Sans", sans-serif'; x.fillText("Make yours: z2hdesignstudio.com/workshop", W / 2, 1305);
   return new Promise((res) => c.toBlob((b) => res(b), "image/png"));
+}
+// draw only the visible part of a picture (it has a see-through background), as large as fits and centred in the box
+function fitCentred(x: CanvasRenderingContext2D, img: HTMLImageElement, bx: number, by: number, bw: number, bh: number) {
+  const t = document.createElement("canvas"); t.width = img.naturalWidth; t.height = img.naturalHeight; const tx = t.getContext("2d")!; tx.drawImage(img, 0, 0);
+  const a = tx.getImageData(0, 0, t.width, t.height).data; let x0 = t.width, y0 = t.height, x1 = -1, y1 = -1;
+  for (let yy = 0; yy < t.height; yy += 2) for (let xx = 0; xx < t.width; xx += 2) if (a[(yy * t.width + xx) * 4 + 3] > 60) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (yy < y0) y0 = yy; if (yy > y1) y1 = yy; }
+  if (x1 < 0) { x0 = 0; y0 = 0; x1 = t.width - 1; y1 = t.height - 1; }
+  const sw = x1 - x0 + 2, sh = y1 - y0 + 2; const k = Math.min(bw / sw, bh / sh);
+  const dw = sw * k, dh = sh * k; x.drawImage(t, x0, y0, sw, sh, bx + (bw - dw) / 2, by + (bh - dh) / 2, dw, dh);
 }
 function hex(x: CanvasRenderingContext2D, cx: number, cy: number, r: number) { x.beginPath(); for (let i = 0; i < 6; i++) { const a = (Math.PI / 3) * i - Math.PI / 2; const px = cx + r * Math.cos(a), py = cy + r * Math.sin(a); if (i) x.lineTo(px, py); else x.moveTo(px, py); } x.closePath(); x.fill(); }
 function roundRect(x: CanvasRenderingContext2D, a: number, b: number, w: number, h: number, r: number) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
