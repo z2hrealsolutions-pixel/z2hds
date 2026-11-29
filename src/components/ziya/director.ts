@@ -1,6 +1,6 @@
 import { basePose, CLIPS, merge, type Expr, type Pose } from "./pose";
 import { clamp, lerp } from "./util";
-import { FIGURE_MM, PX_PER_MM, VIEW } from "./rig";
+import { FIGURE_MM, PX_PER_MM, VIEW } from "./view";
 
 export type Tier = "3d" | "2d" | "still";
 export type Intent =

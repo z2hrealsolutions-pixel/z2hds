@@ -1,6 +1,6 @@
 import type { Intent } from "./director";
 import { FACES } from "./pose";
-import { VIEW } from "./rig";
+import { VIEW } from "./view";
 
 interface Man { fw: number; fh: number; strips: Record<string, { n: number; fps: number; bytes: number }> }
 const BASE = "/ziya/sprites/";

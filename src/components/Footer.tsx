@@ -29,7 +29,7 @@ export default function Footer() {
           <div>
             <h4>Explore</h4>
             <div className="fl">
-              <Link href="/services">Services</Link><Link href="/gallery">Gallery</Link><Link href="/estimate">Instant estimate</Link><Link href="/blog">Blog</Link><Link href="/contact">Contact</Link>
+              <Link href="/services">Services</Link><Link href="/gallery">Gallery</Link><Link href="/estimate">Instant estimate</Link><Link href="/workshop">Ziya&apos;s Workshop</Link><Link href="/blog">Blog</Link><Link href="/contact">Contact</Link>
             </div>
           </div>
         </div>

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Director, type Frame, type Tier } from "./director";
 import { Sprites } from "./sprites";
-import { VIEW } from "./rig";
+import { VIEW } from "./view";
 
 type RigT = import("./rig").Rig;
 const K = { pref: "z2h-ziya", hidden: "z2h-ziya-hidden", seen: "z2h-ziya-seen", session: "z2h-ziya-session" };

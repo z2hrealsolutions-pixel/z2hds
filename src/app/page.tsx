@@ -67,6 +67,10 @@ export default function Home() {
             <div className="body"><span className="tag">Everyday design</span><h3>UniQs <span>by Z2H DS</span></h3><p>Lamps, vases, planters, key tags, organisers and gifts that you will not find in a shop, made to your size and colour.</p><span className="go">See UniQs →</span></div>
           </Link>
         </div>
+        <Link href="/workshop" className="ws-band">
+          <div><span className="eyebrow">New · Ziya&apos;s Workshop</span><h3>Make a gift in a 3-minute game.</h3><p>Choose who it is for, load the colours, forge the name in English, සිංහල or தமிழ், and watch Ziya print it.</p></div>
+          <span className="btn btn-primary">Play and make a gift →</span>
+        </Link>
       </div></section>
 
       <section style={{ paddingTop: 0 }}><div className="wrap">

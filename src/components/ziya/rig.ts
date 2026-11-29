@@ -4,10 +4,8 @@ import type { Pose } from "./pose";
 import { MARK_POLYS } from "./mark";
 import { D } from "./util";
 
-// The canvas shows x -60..60 mm and y -6..165 mm of Ziya's world, so one canvas pixel at scale 1 is 1/3 mm.
-export const VIEW = { w: 360, h: 513 };
-export const PX_PER_MM = 3;          // at scale 1
-export const FIGURE_MM = 150;
+import { VIEW } from "./view";
+export { VIEW, PX_PER_MM, FIGURE_MM } from "./view";
 
 export interface Rig {
   apply(p: Pose, time: number): void;
