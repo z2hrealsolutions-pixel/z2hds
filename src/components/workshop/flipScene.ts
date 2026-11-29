@@ -19,7 +19,7 @@ export interface FlipScene {
 
 const D = Math.PI / 180;
 // the camera angles at which name 1 and name 2 face the visitor (a little off square, so the block looks solid)
-const AZ = [0.3, Math.PI / 2 - 0.3];
+const AZ = [0.14, Math.PI / 2 - 0.14];   // a little off square so the block still looks solid, but the other name stays hidden
 const wrap = (a: number) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
 function geo(m: Mesh) {
@@ -154,7 +154,7 @@ export function createFlipScene(canvas: HTMLCanvasElement, onView?: (v: 0 | 1) =
     snapshot(w, h, v) {
       // from the chosen name's side, a little closer, whatever angle the visitor left it at
       const old = renderer.getSize(new THREE.Vector2()); const oa = cam.aspect; const keep = az; const km = mode; mode = "reveal";
-      renderer.setSize(w, h, false); cam.aspect = w / h; frame(AZ[v], 0.86); renderer.render(scene, cam);
+      renderer.setSize(w, h, false); cam.aspect = w / h; frame(v ? Math.PI / 2 - 0.05 : 0.05, 0.66); renderer.render(scene, cam);
       const url = canvas.toDataURL("image/png");
       mode = km; renderer.setSize(old.x, old.y, false); cam.aspect = oa; frame(keep); renderer.render(scene, cam);
       return url;

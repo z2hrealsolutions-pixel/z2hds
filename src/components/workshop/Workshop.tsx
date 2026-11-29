@@ -43,6 +43,10 @@ export default function Workshop() {
   const [resume, setResume] = useState<{ d: Design; step: string } | null>(null);
   const [toast, setToast] = useState("");
   const [fixing, setFixing] = useState(false);
+  const [failedFix, setFailedFix] = useState(false);   // the automatic fix could not join the loose parts
+  const [studioFix, setStudioFix] = useState(false);   // the visitor chose to let the studio add the small bridges
+  const designKey = JSON.stringify([d.n1, d.n2, d.l, d.u, d.x, d.j]);
+  useEffect(() => { setFailedFix(false); setStudioFix(false); }, [designKey]);
   const coloursTouched = useRef(false), demoed = useRef(false);
   const stageRef = useRef<HTMLDivElement>(null), canvasRef = useRef<HTMLCanvasElement>(null), flatRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<FlipScene | null>(null);
@@ -114,7 +118,7 @@ export default function Workshop() {
   };
 
   // ---- level 2: name forge
-  const ready = !!(info && d.n1.trim() && d.n2.trim() && !info.tooLong && info.model.stats.floating === 0 && (info.thinA + info.thinB === 0 || d.x));
+  const ready = !!(info && d.n1.trim() && d.n2.trim() && !info.tooLong && (info.model.stats.floating === 0 || studioFix) && (info.thinA + info.thinB === 0 || d.x));
   const lastForge = useRef("");
   useEffect(() => {
     if (step !== "forge" || !info) return;
@@ -140,7 +144,7 @@ export default function Workshop() {
       const cand = { ...d, ...p }; const r = await makeFlip(withNames(cand));
       if (r.model.stats.floating === 0 && !r.tooLong) { setD(cand); setFixing(false); say("Fixed! I thickened the letters and joined the loose bits.", "cheer"); return; }
     }
-    setFixing(false); say("I couldn't join those parts. Try the Bold lettering or a slightly different spelling.", "worried", "worried");
+    setFixing(false); setFailedFix(true); say("I couldn't join those parts myself. Try a slightly different spelling, or let the studio add small bridges for you.", "worried", "worried");
   };
 
   // ---- level 3: load the AMS
@@ -313,7 +317,8 @@ export default function Workshop() {
               {info && info.model.stats.floating > 0 && (
                 <div className="ws-note warn">
                   {info.model.stats.floating} {info.model.stats.floating === 1 ? "part" : "parts"} would float in mid-air (shown in red).
-                  <div className="ws-actions small"><button className="btn btn-primary" disabled={fixing} onClick={autofix}>{fixing ? "Fixing…" : "Make it printable"}</button></div>
+                  <div className="ws-actions small"><button className="btn btn-primary" disabled={fixing} onClick={autofix}>{fixing ? "Fixing…" : "Make it printable"}</button>{failedFix && !studioFix && <button className="btn" onClick={() => { setStudioFix(true); say("Okay! The studio will add small bridges to hold those parts and check with you on WhatsApp.", "cheer"); }}>Let the studio fix it</button>}</div>
+                  {studioFix && <div className="ws-sub">The studio will add small bridges and confirm with you on WhatsApp before printing.</div>}
                 </div>
               )}
               {info && info.model.stats.floating === 0 && info.thinA + info.thinB > 0 && <p className="ws-note warn">{info.thinA + info.thinB} thin {info.thinA + info.thinB === 1 ? "stroke" : "strokes"} found. {d.x ? "We will check it before printing." : "Tap 'Make bolder' to fix it."}</p>}
