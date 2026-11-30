@@ -19,7 +19,14 @@ from the front-left and as another name from the front-right. It is made the stu
 2. **Name forge**: two names (English capitals, one word each), font (5), letter height, spacing, symbols.
 3. **Load the AMS**: Stand, Low, Middle, Top. Meters: "Letters stand out" and "Colour steps show".
 4. **Print run**, then **clean and polish** by swiping.
-5. **Reveal**: turns by itself; WhatsApp order (code `ZW-XXXXX`, link and studio note), share picture (both views), Shelf.
+5. **Reveal**: turns by itself; **Print this from Z2H** (code `ZW-XXXXX`), **Share** (picture of both views), Shelf.
+
+**Print this from Z2H** (on the reveal screen): asks for the customer's name and WhatsApp number (and consent), then at the same moment
+(1) opens WhatsApp with the name, the item code (`ZW-XXXXX`), the two names and the design link, and (2) sends the design and the STL to the
+studio app, which creates the customer, an enquiry and a **job at "Requirements"** with the STL attached (`order.ts` here; `/api/workshop/start`
+and `/finish` and migration `0018_workshop_orders.sql` in the studio app). The same design from the same number never makes a second job.
+If the studio app cannot be reached, the WhatsApp message still carries everything needed. Limits: 6 designs a day per number, 10 an hour per
+connection, 60 a day in total. The address of the studio app is `NEXT_PUBLIC_OPS_URL` (default https://z2h-ops.vercel.app).
 
 A design link (`/workshop?d=...`) shows a "For the studio" block with the details and **Download the print file (STL)**.
 
@@ -30,7 +37,8 @@ A design link (`/workshop?d=...`) shows a "For the studio" block with the detail
   copied from `node_modules/manifold-3d` by `scripts/copy-manifold.mjs` before `dev` and `build`).
 - `flipScene.ts`: the 3D view (three.js): 45° views, turning, print run, snapshots.
 - `flat.ts`: the flat view (both names side by side) for phones without 3D or with "Lite Ziya" on; colour distance for the meters.
-- `design.ts`: the design record (v3), link, code, WhatsApp text, price, dates, Shelf and draft.
+- `design.ts`: the design record (v3), link, code, price, dates, Shelf and draft.
+- `order.ts`: "Print this from Z2H": the WhatsApp text and the call to the studio app (start, upload, finish).
 - `config.ts`: filaments, slots, palettes, recipients, occasions, lead days, prices. **Prices, the filament list and lead days are placeholders.**
 - `Host.tsx`: Ziya as the guide. `Workshop.tsx`: the game.
 

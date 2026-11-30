@@ -1,5 +1,5 @@
 // A design is the whole gift in a few fields. It goes into the share link, the WhatsApp message and the Shelf.
-import { DELIVERY_DAYS, LEAD_DAYS, OCCASIONS, PRICE, RECIPIENTS, SLOTS, fil } from "./config";
+import { DELIVERY_DAYS, LEAD_DAYS, OCCASIONS, PRICE, fil } from "./config";
 import { FONTS, SYMBOLS, cleanName, type FlipInput, type FontId, type Spacing, type SymbolId } from "./flipEngine";
 
 // n1 reads from front-left, n2 from front-right. f: font. h: letter height in mm. s: spacing. y: the symbols that pad the shorter name, in order.
@@ -58,29 +58,7 @@ export function timingOf(oid: string, now = new Date()): { text: string; late: b
 // ---- notes for the studio, worked out from the real shape
 export interface Est { size: string; grams: number; hours: number; changeAt: number[]; bridges: number }
 export const hoursText = (h: number) => (h < 1 ? "under an hour" : `about ${Math.max(1, Math.round(h * 2) / 2)} hour${h >= 1.75 ? "s" : ""}`);
-const spacingLabel = { tight: "Tight", normal: "Normal", wide: "Wide" } as const;
 export const symbolsText = (d: Design) => (d.y.length ? d.y.map((y) => symbolOf(y).ch).join(" ") : "");
-
-// ---- WhatsApp message
-export function waText(d: Design, est?: Est | null, padCount = 0) {
-  const r = RECIPIENTS.find((x) => x.id === d.r), o = OCCASIONS.find((x) => x.id === d.o);
-  const cols = SLOTS.map((s, i) => `${s.label} ${fil(d.c[i]).name}`).join(", ");
-  return [
-    "Hi Z2H! I made a gift in Ziya's Workshop.",
-    `Code: ${codeOf(d)}`,
-    "Gift: flip name (two names in one piece)",
-    `Name 1 (from the left): ${cleanName(d.n1)}`,
-    `Name 2 (from the right): ${cleanName(d.n2)}`,
-    padCount ? `Symbols: ${d.y.slice(0, padCount).map((y) => symbolOf(y).label).join(", ")}` : "",
-    `Font: ${fontName(d.f).label} (${fontName(d.f).note}), letters ${d.h} mm tall, ${spacingLabel[d.s].toLowerCase()} spacing`,
-    `Colours (stand, then letters from low to top): ${cols}`,
-    r || o ? `For: ${[r?.label, o?.label].filter(Boolean).join(", ")}` : "",
-    d.m.trim() ? `Card message: ${d.m.trim()}` : "",
-    `Price shown: ${priceOf(d)}`,
-    est ? `Size: ${est.size}. Studio note: about ${Math.round(est.grams)} g, ${hoursText(est.hours)}; colour changes at ${est.changeAt.map((v) => v.toFixed(1)).join(", ")} mm${est.bridges ? `; ${est.bridges} small support post(s) added, check before printing` : ""}.` : "",
-    `See it: ${linkOf(d)}`,
-  ].filter(Boolean).join("\n");
-}
 
 // ---- the Shelf (kept in this browser only)
 export interface ShelfItem { d: Design; code: string; at: number; img: string }

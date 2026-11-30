@@ -6,13 +6,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Host, { type Line } from "./Host";
 import { FILAMENTS, OCCASIONS, PALETTES, RECIPIENTS, SLOTS, STEPS, STEP_LABEL, fil } from "./config";
-import { codeOf, decode, draft, hoursText, inputOf, linkOf, newDesign, priceOf, removeFromShelf, saveDraft, saveToShelf, shelf, symbolOf, timingOf, waText, withNames, type Design, type Est, type ShelfItem } from "./design";
+import { codeOf, decode, draft, hoursText, inputOf, linkOf, newDesign, priceOf, removeFromShelf, saveDraft, saveToShelf, shelf, symbolOf, timingOf, withNames, type Design, type Est, type ShelfItem } from "./design";
 import { FLIP, FONTS, SYMBOLS, cleanName, estimate, layout, maxHeight, type FlipModel, type FontId, type GlyphSet, type Spacing, type SymbolId } from "./flipEngine";
 import { loadGlyphs, makeModel } from "./flipLoad";
 import { colourGap, drawFlat } from "./flat";
 import type { FlipScene } from "./flipScene";
 import type { Expr } from "../ziya/pose";
-import { waHref, waIsLive } from "@/lib/site";
+import { waIsLive } from "@/lib/site";
+import { cleanPerson, phoneOk, printHref, sendToStudio, type Sent } from "./order";
 
 type Step = "intro" | "brief" | "forge" | "ams" | "print" | "polish" | "reveal" | "quick";
 const stepIndex = (s: Step) => (s === "brief" ? 0 : s === "forge" ? 1 : s === "ams" ? 2 : s === "print" || s === "polish" ? 3 : s === "reveal" ? 4 : -1);
@@ -246,11 +247,36 @@ export default function Workshop() {
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     flash("Picture saved. Share it on WhatsApp or Instagram!");
   };
+  // ---- Print this from Z2H: ask for name and number, open WhatsApp, and (at the same moment) open a job in the studio app with the STL
+  type Send = { phase: "idle" } | { phase: "sending" } | { phase: "done"; code: string; jobNo: number | null } | { phase: "error"; msg: string; soft: boolean };
+  const [orderOpen, setOrderOpen] = useState(false);
+  const [cust, setCust] = useState({ name: "", phone: "", ok: false, hp: "" });
+  const [custErr, setCustErr] = useState("");
+  const [send, setSend] = useState<Send>({ phase: "idle" });
+  const codeNow = codeOf(dd);
+  useEffect(() => { setSend({ phase: "idle" }); }, [codeNow]);              // a changed design is a new item: send again
+  const printIt = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (send.phase === "sending") return;
+    if (!cleanPerson(cust.name)) { setCustErr("Please enter your name."); return; }
+    if (!phoneOk(cust.phone)) { setCustErr("Please enter your WhatsApp number, for example 077 123 4567."); return; }
+    if (!cust.ok) { setCustErr("Please tick the box so we can keep your design and file for this order."); return; }
+    setCustErr(""); setSend({ phase: "sending" });
+    // 1. WhatsApp opens at once (it must start from this tap), with the customer's name and the item code
+    window.open(printHref(dd, cust.name), "_blank", waIsLive() ? "noopener" : undefined);
+    void save(true);
+    // 2. at the same time the design and the STL go to the studio app, which opens the job
+    let r: Sent;
+    try {
+      const m = model || await makeModel(inputOf(dd));
+      r = await sendToStudio({ d: dd, name: cust.name, whatsapp: cust.phone, stl: m.stl, est, padCount, consent: cust.ok, hp: cust.hp });
+    } catch { r = { ok: false, error: "We could not make the print file on this device, but your WhatsApp message to Z2H has the design link, so we can still print it.", soft: true }; }
+    setSend(r.ok ? { phase: "done", code: r.code, jobNo: r.jobNo } : { phase: "error", msg: r.error, soft: !!r.soft });
+  };
   const downloadStl = async () => {
     const m = model || await makeModel(inputOf(dd));
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([m.stl], { type: "model/stl" })); a.download = `${codeOf(dd)}-flip-name.stl`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   };
-  const orderHref = waHref(waText(dd, est, padCount));
   const waProps = waIsLive() ? { target: "_blank", rel: "noopener" } : {};
 
   useEffect(() => { if (step === "reveal" && !viewOnly) say("Ta-da! You made this. Turn it to see both names.", "cheer"); }, [step, viewOnly, say]);
@@ -272,7 +298,7 @@ export default function Workshop() {
     <div className={`ws ws-${step}`}>
       <div className="ws-bar">
         <Dial idx={idx} />
-        <div className="ws-title"><b>Ziya&apos;s Workshop</b><span>{idx >= 0 ? `Level ${idx + 1} of 5 · ${STEP_LABEL[STEPS[idx as 0 | 1 | 2 | 3 | 4]]}` : step === "quick" ? "Quick mode" : "Make a flip name in 5 short levels"}</span></div>
+        <div className="ws-title"><b>Ziya&apos;s Workshop</b><span>{idx >= 0 ? `Level ${idx + 1} of 5 · ${STEP_LABEL[STEPS[idx as 0 | 1 | 2 | 3 | 4]]}` : step === "quick" ? "Quick mode" : "Make a gift in 3 Minutes"}</span></div>
         <button className="ws-shelf-btn" onClick={() => { setItems(shelf()); setShelfOpen(true); }}>My Shelf{items.length ? ` (${items.length})` : ""}</button>
       </div>
 
@@ -293,8 +319,8 @@ export default function Workshop() {
           {step === "intro" && (
             <div className="ws-intro">
               <span className="eyebrow">New · a game that makes a real gift</span>
-              <h2>Make a flip name</h2>
-              <p className="muted">Two names in one piece. Look from the left and you read one name; look from the right and you read the other. Type the names, pick the colours, watch it print, then send it to the studio. About 3 minutes.</p>
+              <h2>Make a gift in 3 Minutes</h2>
+              <p className="muted">You imagine it, Ziya will build it!</p>
               <div className="ws-actions">
                 <button className="btn btn-primary" onClick={() => go("brief")}>Start the game</button>
                 {resume && <button className="btn btn-ghost" onClick={() => { setD(resume.d); coloursTouched.current = true; go((["brief", "forge", "ams"].includes(resume.step) ? resume.step : "forge") as Step); }}>Continue your design</button>}
@@ -439,9 +465,40 @@ export default function Workshop() {
               )}
               {!viewOnly && recip && <div className="ws-suggest">{recip.messages.map((m) => <button key={m} onClick={() => setD((o) => ({ ...o, m }))}>{m}</button>)}</div>}
               <div className="ws-actions">
-                <a className="btn btn-primary" href={orderHref} {...waProps} onClick={() => { void save(true); }}>Send to Z2H on WhatsApp</a>
-                {viewOnly ? <button className="btn btn-ghost" onClick={() => remix(d)}>Remix this design</button> : <button className="btn btn-ghost" onClick={share}>Share “I made this”</button>}
+                <button className="btn btn-primary" onClick={() => setOrderOpen((o) => !o)} aria-expanded={orderOpen} aria-controls="ws-order">Print this from Z2H</button>
+                {viewOnly ? <button className="btn btn-ghost" onClick={() => remix(d)}>Remix this design</button> : <button className="btn btn-ghost ws-share" onClick={share}>Share</button>}
               </div>
+              {orderOpen && (
+                <div className="ws-order" id="ws-order">
+                  {send.phase === "done" ? (
+                    <div className="ws-sent" role="status">
+                      <b>Sent to Z2H ✓</b>
+                      <p>Your design and print file are with the studio{send.jobNo ? ` as job #${send.jobNo}` : ""}. Item code <b>{send.code}</b>.</p>
+                      <p>WhatsApp opened with your name and the code. Press send there so we can talk to you. If it did not open, use the button below.</p>
+                      <div className="ws-actions"><a className="btn btn-ghost" href={printHref(dd, cust.name)} {...waProps}>Open WhatsApp</a></div>
+                    </div>
+                  ) : (
+                    <form onSubmit={printIt} noValidate>
+                      <b>Print this from Z2H</b>
+                      <p className="ws-sub">Tell us who you are. WhatsApp opens with your name and the item code, and your design goes to the studio at the same time.</p>
+                      <label className="ws-field"><span>Your name</span>
+                        <input value={cust.name} maxLength={80} autoComplete="name" placeholder="Your name" onChange={(e) => { setCustErr(""); setCust((c) => ({ ...c, name: e.target.value })); }} />
+                      </label>
+                      <label className="ws-field"><span>Your WhatsApp number</span>
+                        <input value={cust.phone} maxLength={30} type="tel" inputMode="tel" autoComplete="tel" placeholder="07X XXX XXXX or +94 7X XXX XXXX" onChange={(e) => { setCustErr(""); setCust((c) => ({ ...c, phone: e.target.value })); }} />
+                      </label>
+                      <input className="ws-hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={cust.hp} onChange={(e) => setCust((c) => ({ ...c, hp: e.target.value }))} />
+                      <label className="ws-check"><input type="checkbox" checked={cust.ok} onChange={(e) => { setCustErr(""); setCust((c) => ({ ...c, ok: e.target.checked })); }} /><span>Z2H may keep my name, number, design and print file to make this order (files are deleted after the keeping period).</span></label>
+                      {custErr && <p className="ws-err" role="alert">{custErr}</p>}
+                      {send.phase === "error" && <p className="ws-err" role="alert">{send.msg}</p>}
+                      <div className="ws-actions">
+                        <button type="submit" className="btn btn-primary" disabled={send.phase === "sending"}>{send.phase === "sending" ? "Sending to Z2H…" : send.phase === "error" ? "Try again" : "Send to Z2H"}</button>
+                        {send.phase === "error" && <a className="btn btn-ghost" href={printHref(dd, cust.name)} {...waProps}>Open WhatsApp</a>}
+                      </div>
+                    </form>
+                  )}
+                </div>
+              )}
               <div className="ws-actions small">
                 {!viewOnly && <button className="btn btn-text" onClick={() => save()}>Save to my Shelf</button>}
                 {!viewOnly && <button className="btn btn-text" onClick={() => go("forge")}>Change something</button>}

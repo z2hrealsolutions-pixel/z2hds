@@ -11,6 +11,7 @@ const LINKS = [
   { href: "/estimate", label: "Instant estimate" },
   { href: "/blog", label: "Blog" },
   { href: "/contact", label: "Contact" },
+  { href: "/workshop", label: "Workshop" },
 ];
 
 export default function Header({ waUrl, waLive }: { waUrl: string; waLive: boolean }) {

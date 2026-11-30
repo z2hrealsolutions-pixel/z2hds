@@ -68,8 +68,8 @@ export default function Home() {
           </Link>
         </div>
         <Link href="/workshop" className="ws-band">
-          <div><span className="eyebrow">New · Ziya&apos;s Workshop</span><h3>Make a flip name in a 3-minute game.</h3><p>Two names in one piece: read one from the left, the other from the right. Pick the font, size and colours, and watch Ziya print it.</p></div>
-          <span className="btn btn-primary">Play and make a gift →</span>
+          <div><span className="eyebrow">New · Ziya&apos;s Workshop</span><h3>Make a gift in 3 Minutes</h3><p>You imagine it, Ziya will build it!</p></div>
+          <span className="btn btn-primary">Build with Ziya →</span>
         </Link>
       </div></section>
 

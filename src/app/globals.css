@@ -25,8 +25,8 @@ h1,h2,h3{font-family:"Big Shoulders Display","Instrument Sans",sans-serif;letter
 .muted{color:var(--muted)}
 .btn{display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 22px;border-radius:12px;font-weight:600;font-size:15px;border:1px solid transparent;white-space:nowrap}
 .btn-primary{background:var(--accent);color:var(--accent-ink)}
-.btn-ghost{border-color:var(--line);background:var(--surface)}
-.btn-text{padding:0 4px;color:var(--accent-text)}
+.btn-ghost{border-color:var(--line);background:var(--surface);color:var(--ink)}
+.btn-text{padding:0 4px;color:var(--accent-text);background:transparent}
 .btn svg{width:18px;height:18px}
 .mark{display:inline-block;height:30px;aspect-ratio:640/769;background:currentColor;-webkit-mask:url(/z2h-mark.png) center/contain no-repeat;mask:url(/z2h-mark.png) center/contain no-repeat}
 
@@ -213,6 +213,13 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
 .menu-btn{display:none;width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);place-items:center;cursor:pointer}
 .menu-btn svg{width:20px;height:20px}
 .mobile-menu{display:none}
+/* seven menu links need room: tighter on small laptops, and the menu button from 1000px down */
+@media (min-width:1001px) and (max-width:1220px){nav.top .wrap{gap:20px}.links{gap:16px;font-size:14px}.nav-cta .btn-ghost{display:none}.brand{font-size:21px}}
+@media (min-width:901px) and (max-width:1000px){
+  .links,.nav-cta .btn-ghost{display:none}.menu-btn{display:grid}
+  .mobile-menu.open{display:grid;gap:2px;padding:6px 16px 16px;border-bottom:1px solid var(--line);background:var(--bg)}
+  .mobile-menu a{padding:13px 4px;font-weight:600;font-size:17px;border-bottom:1px solid var(--line)}.mobile-menu a.on{color:var(--accent-text)}
+}
 .links a{padding:4px 0;border-bottom:2px solid transparent}
 .links a.on{border-bottom-color:var(--accent)}
 a.btn-primary:hover{filter:brightness(1.08)}
@@ -486,6 +493,15 @@ footer .fl a{font-size:15px}
 .ws-seg.small button{height:36px;font:600 14px "Instrument Sans";padding:0 12px}
 .ws-sub.inline{margin:0}
 .ws-note .ws-actions{margin-top:8px}
+/* on a dark background the secondary buttons in the workshop (Share, Remix, Open WhatsApp) are white */
+:root[data-theme="dark"] .ws-actions .btn-ghost{background:#fff;color:#0E1B40;border-color:#fff}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .ws-actions .btn-ghost{background:#fff;color:#0E1B40;border-color:#fff}}
+.ws-order{margin-top:14px;padding:14px;border-radius:14px;border:1.5px solid var(--line);background:var(--bg)}.ws-order>form>b,.ws-sent>b{display:block;font-size:15px;margin-bottom:2px}
+.ws-order .ws-sub{font-size:13px;color:var(--muted);margin:0 0 8px}.ws-order .ws-field{margin:8px 0}.ws-order .ws-field input{height:48px;font-size:17px}
+.ws-check{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--muted);margin:8px 0;cursor:pointer}.ws-check input{width:20px;height:20px;margin-top:1px;flex:none;accent-color:#1E46DC}
+.ws-err{font-size:13px;font-weight:600;color:#C7341E;margin:6px 0}
+.ws-sent p{font-size:13px;color:var(--muted);margin:6px 0}.ws-sent p b{white-space:nowrap;color:var(--ink)}.ws-sent>b{color:var(--ok)}
+.ws-hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none}
 .ws-studio{margin-top:14px;padding:12px 14px;border-radius:14px;border:1.5px dashed var(--line);background:var(--bg);font-size:13px}.ws-studio b{display:block;margin-bottom:4px;font-size:14px}.ws-studio p{color:var(--muted);margin-bottom:8px}
 @media (max-width:900px){
   .ws-band{flex-direction:column;align-items:flex-start;padding:22px}
