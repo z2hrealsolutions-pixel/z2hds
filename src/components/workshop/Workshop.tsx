@@ -273,10 +273,6 @@ export default function Workshop() {
     } catch { r = { ok: false, error: "We could not make the print file on this device, but your WhatsApp message to Z2H has the design link, so we can still print it.", soft: true }; }
     setSend(r.ok ? { phase: "done", code: r.code, jobNo: r.jobNo } : { phase: "error", msg: r.error, soft: !!r.soft });
   };
-  const downloadStl = async () => {
-    const m = model || await makeModel(inputOf(dd));
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([m.stl], { type: "model/stl" })); a.download = `${codeOf(dd)}-flip-name.stl`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  };
   const waProps = waIsLive() ? { target: "_blank", rel: "noopener" } : {};
 
   useEffect(() => { if (step === "reveal" && !viewOnly) say("Ta-da! You made this. Turn it to see both names.", "cheer"); }, [step, viewOnly, say]);
@@ -504,14 +500,6 @@ export default function Workshop() {
                 {!viewOnly && <button className="btn btn-text" onClick={() => go("forge")}>Change something</button>}
                 <button className="btn btn-text" onClick={restart}>Make another</button>
               </div>
-              {viewOnly && est && (
-                <div className="ws-studio">
-                  <b>For the studio</b>
-                  <p>{font.note}, letters {d.h} mm tall, {d.s} spacing{padCount ? `, symbols ${d.y.slice(0, padCount).map((y) => symbolOf(y).ch).join(" ")}` : ""}. Size {est.size}.</p>
-                  <p>Colour changes at {est.changeAt.map((v) => v.toFixed(1)).join(", ")} mm above the plate (stand, then {SLOTS.slice(1).map((s, i) => `${s.label} ${fil(d.c[i + 1]).name}`).join(", ")}).{est.grams ? ` About ${Math.round(est.grams)} g and ${hoursText(est.hours)} (a guess, not a slice).` : ""} {est.bridges ? `${est.bridges} small support post(s) were added to hold loose bits: check before printing.` : model ? "One solid piece." : ""}</p>
-                  <button className="btn btn-ghost" onClick={downloadStl}>Download the print file (STL)</button>
-                </div>
-              )}
               <p className="ws-fine">Code {code}. The price is a guide; we confirm the final price on WhatsApp before you pay.</p>
             </div>
           )}

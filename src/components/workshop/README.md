@@ -28,7 +28,7 @@ and `/finish` and migration `0018_workshop_orders.sql` in the studio app). The s
 If the studio app cannot be reached, the WhatsApp message still carries everything needed. Limits: 6 designs a day per number, 10 an hour per
 connection, 60 a day in total. The address of the studio app is `NEXT_PUBLIC_OPS_URL` (default https://z2h-ops.vercel.app).
 
-A design link (`/workshop?d=...`) shows a "For the studio" block with the details and **Download the print file (STL)**.
+A design link (`/workshop?d=...`) only shows the design (and lets the viewer remix it). **The STL is never offered on the public site:** it goes only to the studio app, where staff open it from the job (sign-in needed). Everything staff need (details, colour-change heights, the STL) is on the job.
 
 ## Files
 - `flipEngine.ts`: the engine (padding, spacing, stand, the solid via manifold-3d, colour bands, STL, estimates). Same logic as
